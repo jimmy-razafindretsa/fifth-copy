@@ -1,6 +1,6 @@
 # Fifth Copy
 
-**Play it: [fifthcopy.com](https://fifthcopy.com)**
+**Play it now ! : [fifthcopy.com](https://fifthcopy.com)**
 
 Fifth Copy is a real-time typing race for the classroom, in English and French. Up to 30 players sit in a ring room of desks, all typing the same text as fast and as accurately as they can, and watch their rivals' positions change live. It is built for students aged 12 to 17 and their teacher, who hosts the room.
 

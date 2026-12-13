@@ -51,6 +51,16 @@ export {
   type MergeTx,
 } from "./merge/registry";
 export { MergeGuestError } from "./merge/steps";
+// Account deletion (#81): one transaction over every registered step, then the User row. Features that
+// store per-user rows export `deletionSteps` from their deletion-steps.ts and register them from their
+// index; delete/coverage.test.ts fails when a model has none.
+export { deleteUser } from "./delete/delete-user";
+export {
+  registerDeletionStep,
+  registerDeletionSteps,
+  type DeletionStep,
+  type DeletionTx,
+} from "./delete/registry";
 // The teacher password reset (#788): the host issues a single-use code; the redeem (R2) and the host
 // control (R3) share the code helpers.
 export { issuePasswordReset, type IssuePasswordResetResult } from "./actions/issue-password-reset";

@@ -1062,6 +1062,33 @@ export const en = {
       deleteData: "DELETE MY DATA",
       soon: "Coming soon.",
     },
+    /**
+     * Delete my data (#81, bible 7.4 "Docket dialog" extension): the dialog of the account section and the
+     * final notice on `/?deleted=1` (shown in both languages: the locale cookie is gone by then).
+     */
+    delete: {
+      form: "FORM 1-D",
+      tag: "FINAL",
+      title: "DELETE MY DATA?",
+      body: "Your whole file goes: your account, races, stats, medals, settings and picture. This cannot be undone.",
+      confirmAccount: "TYPE YOUR USERNAME TO CONFIRM",
+      confirmGuest: "TYPE DELETE TO CONFIRM",
+      confirmHint: "Type {word} exactly.",
+      cancel: "CANCEL",
+      submit: "DELETE FOREVER",
+      pending: "DELETING…",
+      errors: {
+        mismatch: "That is not what the form asks for. Nothing was deleted.",
+        unauthenticated: "Your session has ended. Sign in again, then retry.",
+        failed: "Your file could not be deleted. Nothing was lost. Try again.",
+      },
+      notice: {
+        stamp: "FILE DELETED",
+        sentence:
+          "Your data was deleted and you are signed out. Copies in our backups are gone within 14 days.",
+        dismiss: "DISMISS",
+      },
+    },
     /** The first-race keyboard prompt (#70): a docket dialog in the lobby while no layout is on file. */
     layoutPrompt: {
       form: "FORM 1-K",

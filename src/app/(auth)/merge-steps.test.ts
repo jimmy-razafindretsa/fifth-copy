@@ -8,12 +8,14 @@ import { describe, expect, it } from "vitest";
 const FEATURES = path.resolve(__dirname, "../../features");
 
 describe("(auth) merge-step imports (#36)", () => {
-  it("imports every feature that registers a guest-merge step", () => {
+  it("imports every feature that registers a guest-merge or deletion step", () => {
     const source = readFileSync(path.join(__dirname, "merge-steps.ts"), "utf8");
     const features = readdirSync(FEATURES, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .filter((d) =>
-        readdirSync(path.join(FEATURES, d.name)).some((f) => /^merge-steps?\.ts$/.test(f)),
+        readdirSync(path.join(FEATURES, d.name)).some((f) =>
+          /^(merge-steps?|deletion-steps)\.ts$/.test(f),
+        ),
       )
       .map((d) => d.name);
     expect(features.length).toBeGreaterThan(0);

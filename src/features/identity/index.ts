@@ -56,6 +56,7 @@ export { MergeGuestError } from "./merge/steps";
 // index; delete/coverage.test.ts fails when a model has none.
 export { deleteUser } from "./delete/delete-user";
 export { deleteMyData } from "./actions/delete-my-data";
+export { getDeletionConfirmation } from "./queries/deletion-confirmation";
 export type { DeleteMyDataResult } from "./actions/delete-my-data-state";
 export {
   registerDeletionStep,

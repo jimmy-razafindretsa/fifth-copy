@@ -4,9 +4,9 @@ import type { PrivacySection } from "./types";
  * Privacy page, English (card #76). Second on `/privacy` after the French text (`privacy.fr.ts`), for players
  * aged 12 to 17: "you", short sentences. Same ids, paragraphs and list items as the French file
  * (`content.test.ts`). Every fact comes from `docs/privacy/*` and the ADRs (0009, 0014, 0019, 0022); what is
- * not delivered yet (#81 self-service deletion, #86 guest purge) is written in the future tense ("soon"),
+ * not delivered yet (#86 guest purge) is written in the future tense ("soon"),
  * never as a present fact (owner decision, 2026-11-02). Accounts (#36), the session cookie (#38) and GitHub,
- * Discord and Google sign-in (#49, #828) and the keystroke and letter-pair purge (#315) are delivered, so
+ * Discord and Google sign-in (#49, #828), self-service deletion (#81) and the keystroke and letter-pair purge (#315) are delivered, so
  * they read in the present tense.
  * Not reviewed by a lawyer (#438).
  */
@@ -86,7 +86,7 @@ export const privacyEn: readonly PrivacySection[] = [
     paragraphs: [
       "You can ask us to delete all your data. Ask your teacher or your school office. They pass your request to the person in charge.",
       "You do not have to give an email or any other information. You get an answer within 30 days.",
-      "Soon, you will also be able to delete your data yourself in your settings.",
+      "You can also delete your data yourself, in the Account part of your settings. You confirm by typing your username.",
       "After the deletion, a copy stays in the backups for 14 days at most. Then it is gone.",
     ],
   },

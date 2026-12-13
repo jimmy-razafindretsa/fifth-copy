@@ -14,7 +14,7 @@ import {
 import { db } from "@/server/db";
 import { logger } from "@/server/logger";
 import { deleteUser } from "../delete/delete-user";
-import { GUEST_CONFIRMATION, type DeleteMyDataResult } from "./delete-my-data-state";
+import { confirmationWord, type DeleteMyDataResult } from "./delete-my-data-state";
 
 /**
  * "Delete my data" (#81 C5, Law 25 s. 28): the viewer deletes their own User row and everything it owns
@@ -47,8 +47,7 @@ export async function deleteMyData(form: FormData): Promise<DeleteMyDataResult> 
     select: { isGuest: true, username: true },
   });
   if (!row) return { ok: false, code: "unauthenticated" };
-  const expected = !row.isGuest && row.username ? row.username : GUEST_CONFIRMATION;
-  if (typed.data.trim() !== expected) return { ok: false, code: "mismatch" };
+  if (typed.data.trim() !== confirmationWord(row)) return { ok: false, code: "mismatch" };
 
   try {
     await deleteUser(viewerId);

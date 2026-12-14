@@ -71,8 +71,24 @@ describe("C1 line shape", () => {
     envState.env.RAILWAY_GIT_COMMIT_SHA = "f00dfeed";
     logger.warn("x.two");
     expect(out).toEqual([
-      { method: "info", line: expect.objectContaining({ level: "info", msg: "x.one", service: "web", release: null }) },
-      { method: "warn", line: expect.objectContaining({ level: "warn", msg: "x.two", service: "web", release: "f00dfeed" }) },
+      {
+        method: "info",
+        line: expect.objectContaining({
+          level: "info",
+          msg: "x.one",
+          service: "web",
+          release: null,
+        }),
+      },
+      {
+        method: "warn",
+        line: expect.objectContaining({
+          level: "warn",
+          msg: "x.two",
+          service: "web",
+          release: "f00dfeed",
+        }),
+      },
     ]);
   });
 
@@ -94,14 +110,28 @@ describe("C1 line shape", () => {
   it("a field cannot override the required fields", () => {
     const { log, lines } = captured();
     log.info("m", { level: "error", msg: "other", service: "x", release: "y", time: "t" });
-    expect(lines[0]!.line).toMatchObject({ level: "info", msg: "m", service: "web", release: null });
+    expect(lines[0]!.line).toMatchObject({
+      level: "info",
+      msg: "m",
+      service: "web",
+      release: null,
+    });
     expect(lines[0]!.line.time).not.toBe("t");
   });
 });
 
 describe("C2 redaction table", () => {
   // Every forbidden name of ADR 0028, as the ADR spells it.
-  const ADR_STEMS = ["pass", "secret", "token", "cookie", "authorization", "hash", "credential", "email"];
+  const ADR_STEMS = [
+    "pass",
+    "secret",
+    "token",
+    "cookie",
+    "authorization",
+    "hash",
+    "credential",
+    "email",
+  ];
   const ADR_NAMES = [
     "username",
     "typistName",
@@ -201,17 +231,30 @@ describe("C2 redaction table", () => {
   it("a JWT-shaped value is redacted under any field name, alone or inside a string", () => {
     const { log, lines } = captured();
     log.warn("m", { cause: JWT, message: `bad token ${JWT} here`, other: "x" });
-    expect(lines[0]!.line).toMatchObject({ cause: "[redacted]", message: "[redacted]", other: "x" });
+    expect(lines[0]!.line).toMatchObject({
+      cause: "[redacted]",
+      message: "[redacted]",
+      other: "x",
+    });
   });
 
   it("dotted names and versions are not mistaken for a JWT", () => {
     const { log, lines } = captured();
     log.info("auth.signin.failed", { event: "race.persist.retry", version: "1.20.3" });
-    expect(lines[0]!.line).toMatchObject({ msg: "auth.signin.failed", event: "race.persist.retry", version: "1.20.3" });
+    expect(lines[0]!.line).toMatchObject({
+      msg: "auth.signin.failed",
+      event: "race.persist.retry",
+      version: "1.20.3",
+    });
   });
 
   it("redact() keeps numbers, booleans and null, and drops undefined on serialisation", () => {
-    expect(redact({ n: 1, b: true, z: null, token: 3 })).toEqual({ n: 1, b: true, z: null, token: "[redacted]" });
+    expect(redact({ n: 1, b: true, z: null, token: 3 })).toEqual({
+      n: 1,
+      b: true,
+      z: null,
+      token: "[redacted]",
+    });
   });
 });
 

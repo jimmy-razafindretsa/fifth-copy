@@ -6,6 +6,7 @@ import { boot, connectRedis, HOST_SUB, track, until, type Booted } from "../test
 import { instanceKey, roomKey } from "./keys";
 import { LEASE_TTL_MS } from "./owner";
 import { RECONCILE_MS } from "./registry";
+import { captureLogs } from "../testing/logs";
 
 // #704 C1: Railway boots the new race server before it SIGTERMs the old one, on the same Redis. The
 // new boot must not void the races the old (draining) process still runs (ADR 0008 restart
@@ -15,7 +16,7 @@ const url = process.env.REDIS_URL;
 let boots: Booted[] = [];
 let redis: Redis | undefined;
 beforeEach(() => {
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  captureLogs();
 });
 afterEach(async () => {
   vi.restoreAllMocks();

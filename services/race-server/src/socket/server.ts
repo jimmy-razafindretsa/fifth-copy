@@ -225,8 +225,9 @@ export function attachSocketServer(
         logger.warn("settings", { lobby, outcome: "invalid" });
         return reply({ ok: false, error: "invalid" });
       }
-      // Keys only, never values: the strict patch schema bounds them to known setting names.
-      const keys = Object.keys(parsed.data.patch);
+      // Keys only, never values: the strict patch schema bounds them to known setting names. One
+      // comma-separated string, since a log field is a flat scalar (ADR 0028).
+      const keys = Object.keys(parsed.data.patch).join(",");
       registry.updateSettings(lobby, sub, parsed.data.patch, { name, avatar }).then(
         async (result) => {
           logger.info("settings", { lobby, outcome: result.ok ? "ok" : result.reason, keys });

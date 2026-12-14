@@ -44,6 +44,7 @@ import {
 import { startWebStub, STUB_TEXT, type WebStub } from "../testing/web-stub";
 import { desksKey, ENDED_GRACE_TTL_S, membersKey, roomKey, traceKey } from "./keys";
 import type { RaceEnded } from "./lifecycle";
+import { captureLogs, logLine } from "../testing/logs";
 
 // #166: the room lifecycle over the wire, real Redis, fake clock and scheduler, fake WebApi
 // (ADR 0006, 0008; ARCHITECTURE 7.1, 7.3, 10). Socket-level: this is the card's e2e.
@@ -880,21 +881,11 @@ describe("lifecycle: public room auto start (#814)", () => {
   const withBot: RaceSettings = { ...PUBLIC, bots: [{ level: "clerk" }] };
   const settings = (s: Client, bots: RaceSettings["bots"]) =>
     s.timeout(2_000).emitWithAck("host:settings", { v: PROTOCOL_VERSION, patch: { bots } });
-  /** Every JSON log line `auto-start` written so far. */
-  function autoLogs(spy: { mock: { calls: unknown[][] } }) {
-    return spy.mock.calls
-      .map(([line]) => {
-        try {
-          return JSON.parse(String(line)) as Record<string, unknown>;
-        } catch {
-          return null;
-        }
-      })
-      .filter((l): l is Record<string, unknown> => l?.msg === "auto-start");
-  }
+  /** Every `auto-start` log line written so far. */
+  const autoLogs = (logs: ReturnType<typeof captureLogs>) => logs.byMsg("auto-start");
 
   it("C2: the host seated with a bot arms one timer at now + 45 s, stored and broadcast; a later join never moves it", async () => {
-    const logSpy = vi.spyOn(console, "log");
+    const logSpy = captureLogs();
     const { booted, lobby, seenHost, connectAs } = await room({ players: 0, settings: withBot });
     await until(() => seenHost.autoStart.length === 1, WAIT_MS, "auto-start armed");
     const { startsAt } = autoStartSchema.parse(seenHost.autoStart[0]);
@@ -916,7 +907,7 @@ describe("lifecycle: public room auto start (#814)", () => {
     expect((await hash(lobby)).fields.autoStartAt).toBe(String(startsAt));
     expect(booted.scheduler.armed()).toBe(1);
     const armed = autoLogs(logSpy).filter((l) => l.outcome === "armed");
-    expect(armed).toEqual([{ level: "info", msg: "auto-start", lobby, outcome: "armed" }]);
+    expect(armed).toEqual([logLine("info", "auto-start", { lobby, outcome: "armed" })]);
   });
 
   it("C2: a private room, a public room with one desk and a room of bots only never arm", async () => {
@@ -990,7 +981,7 @@ describe("lifecycle: public room auto start (#814)", () => {
   });
 
   it("C4: at the instant the room starts as a host start would: countdown to all, the host named in the web call, GO", async () => {
-    const logSpy = vi.spyOn(console, "log");
+    const logSpy = captureLogs();
     const web = fixtureWebApi({ now: () => 0 });
     const { booted, lobby, seenHost, others } = await room({
       players: 1,
@@ -1017,7 +1008,7 @@ describe("lifecycle: public room auto start (#814)", () => {
     booted.clock.advance(3_000);
     await eventually(async () => (await phaseOf(lobby)) === "running", "running");
     const fired = autoLogs(logSpy).filter((l) => l.outcome === "ok");
-    expect(fired).toEqual([{ level: "info", msg: "auto-start", lobby, outcome: "ok" }]);
+    expect(fired).toEqual([logLine("info", "auto-start", { lobby, outcome: "ok" })]);
     expect(JSON.stringify(autoLogs(logSpy))).not.toMatch(/usr_|Ada|Clerk/);
   });
 
@@ -1068,7 +1059,7 @@ describe("lifecycle: public room auto start (#814)", () => {
   });
 
   it("C4: a failing web start leaves the room waiting, drops the instant with a null broadcast; the host's START remains", async () => {
-    const logSpy = vi.spyOn(console, "log");
+    const logSpy = captureLogs();
     let fail = true;
     const web = fixtureWebApi({ now: () => 0 });
     const api: WebApi = {
@@ -1117,7 +1108,7 @@ describe("lifecycle: public room auto start (#814)", () => {
     );
 
   it("#890 C1: the host's grace pending at the instant holds the start; it fires under the promoted host once the grace runs out", async () => {
-    const logSpy = vi.spyOn(console, "log");
+    const logSpy = captureLogs();
     const web = fixtureWebApi({ now: () => 0 });
     const { booted, lobby, host, seenHost, others } = await room({
       players: 1,

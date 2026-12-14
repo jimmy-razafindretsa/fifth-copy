@@ -29,6 +29,7 @@ import {
   type GuardedSocket,
   type RateLimitDeps,
 } from "./rate-limit";
+import { captureLogs } from "../testing/logs";
 
 // #207 C2: per-socket rate limits and the payload cap on the race server's client events, over
 // real Redis (the worktree's REDIS_URL) and the harness's fake clock.
@@ -43,22 +44,12 @@ afterEach(async () => {
 const TEXT = "abcdefghijklmnopqrstuvwxyzabcdefghij"; // 36 characters: room for 30 one-key batches.
 const settle = () => new Promise((r) => setTimeout(r, 200));
 
-/** Log lines the server printed (JSON on console.log) with this `msg`. */
-function logLines(spy: { mock: { calls: unknown[][] } }, msg: string) {
-  return spy.mock.calls
-    .map(([line]) => {
-      try {
-        return JSON.parse(String(line)) as Record<string, unknown>;
-      } catch {
-        return null;
-      }
-    })
-    .filter((l) => l?.msg === msg);
-}
+/** Log lines the server printed with this `msg`. */
+const logLines = (logs: ReturnType<typeof captureLogs>, msg: string) => logs.byMsg(msg);
 
 describe("race server rate limits (C2, real Redis)", () => {
   it("30 keys batches in one fake second: the excess is rejected, the desk counts only the accepted ones, the socket is cut", async () => {
-    const log = vi.spyOn(console, "log");
+    const log = captureLogs();
     const race = await startedRace(process.env.REDIS_URL, { players: 2, text: TEXT });
     booted = race.booted;
     const [, typist] = race.racers;
@@ -82,7 +73,18 @@ describe("race server rate limits (C2, real Redis)", () => {
     // One log line for the cut: socket id, lobby and count, never the payload.
     const cuts = logLines(log, "rate-limit disconnect");
     expect(cuts).toHaveLength(1);
-    expect(Object.keys(cuts[0]!).sort()).toEqual(["count", "level", "lobby", "msg", "socket"]);
+    expect(Object.keys(cuts[0]!).sort()).toEqual([
+      "count",
+      "level",
+      "lobby",
+      "msg",
+      "release",
+      "service",
+      "socket",
+      "time",
+    ]);
+    // A cut socket is a drop: warn (#1007 C3).
+    expect(cuts[0]!.level).toBe("warn");
     expect(cuts[0]).toMatchObject({ lobby: race.lobby, count: 3 });
   });
 
@@ -131,7 +133,7 @@ describe("race server rate limits (C2, real Redis)", () => {
   });
 
   it("disconnects a socket refused 3 times within 10 s; /health still answers", async () => {
-    const log = vi.spyOn(console, "log");
+    const log = captureLogs();
     const race = await startedRace(process.env.REDIS_URL, { players: 2, text: TEXT });
     booted = race.booted;
     const [, typist] = race.racers;

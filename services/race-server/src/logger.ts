@@ -106,10 +106,12 @@ export function isForbiddenField(name: string): boolean {
 }
 
 /**
- * C1 controls, the line and paragraph separators and the bidi controls: JSON.stringify keeps them raw,
+ * DEL and C1 controls, the line and paragraph separators, the bidi controls and marks, the zero-width
+ * space and the BOM: JSON.stringify keeps them raw,
  * and they break or reorder a line when the log is read. Written as `\\uXXXX` text instead.
  */
-const UNSAFE_CHARS = /[\u0080-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const UNSAFE_CHARS =
+  /[\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const escapeChar = (c: string) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
 
 /** Flat scalars only (ADR 0028): an object, array, `Error` or bigint that reaches here is redacted whole. */

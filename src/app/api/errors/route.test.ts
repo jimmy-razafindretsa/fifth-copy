@@ -282,6 +282,22 @@ describe("C2 the route scrubs what the browser sent", () => {
   });
 });
 
+describe("C2 dynamic route paths", () => {
+  it("logs no code or token that follows a dynamic route prefix", async () => {
+    const res = await post({
+      ...VALID,
+      message: "https://x.test/lobby/WXYZ?token=s /watch/tok_abc",
+      stack: "Error\n    at f (https://x.test/_next/static/chunks/app/race/page-1.js:2:9)",
+    });
+    expect(res.status).toBe(204);
+    const line = reports()[0]!.line;
+    expect(line.message).toBe("https://x.test/lobby/[path] /watch/[path]");
+    expect(line.stack).toBe(
+      "Error\n    at f (https://x.test/_next/static/chunks/app/race/page-1.js:2:9)",
+    );
+  });
+});
+
 describe("C3 origin and rate limit", () => {
   it("answers 403 to another origin, a missing origin and an opaque one", async () => {
     for (const origin of ["https://evil.example", "http://localhost:3001", "null", ""]) {

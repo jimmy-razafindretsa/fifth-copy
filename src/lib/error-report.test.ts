@@ -116,7 +116,7 @@ describe("scrubText", () => {
       "at chrome-extension://abcdef/content.js:10:2",
     ],
     ["a relative URL", "GET /api/x?code=QWER failed", "GET /api/x failed"],
-    ["a relative URL with a fragment", "(/lobby/x#seat=3)", "(/lobby/x)"],
+    ["a relative URL with a fragment", "(/settings/x#seat=3)", "(/settings/x)"],
     ["userinfo", "fetch https://user:pw@h.test/p failed", "fetch https://h.test/p failed"],
     [
       "an email",
@@ -129,6 +129,30 @@ describe("scrubText", () => {
   ];
   it.each(cases)("removes %s", (_label, input, expected) => {
     expect(scrubText(input)).toBe(expected);
+  });
+
+  it("replaces everything after a dynamic route prefix, in absolute and relative URLs", () => {
+    const out = scrubText("https://x.test/lobby/WXYZ?token=s /watch/tok_abc");
+    expect(out).toBe("https://x.test/lobby/[path] /watch/[path]");
+    expect(out).not.toMatch(/WXYZ|tok_abc/);
+    for (const prefix of ["lobby", "race", "watch", "invite", "results"]) {
+      expect(scrubText(`at http://h.test/${prefix}/Secret-1/x:3:5`)).toBe(
+        `at http://h.test/${prefix}/[path]:3:5`,
+      );
+      expect(scrubText(`GET /${prefix}/Secret-1#y failed`)).toBe(`GET /${prefix}/[path] failed`);
+      expect(scrubText(`("/${prefix}/abc")`)).toBe(`("/${prefix}/[path]")`);
+    }
+    expect(scrubText("wss://h.test/RACE/abc")).toBe("wss://h.test/RACE/[path]");
+  });
+
+  it("leaves script URLs under /_next/ and their line and column intact", () => {
+    const frame =
+      "at p (https://h.test/_next/static/chunks/app/lobby/%5Bcode%5D/page-1a2b.js:4:20)";
+    expect(scrubText(frame)).toBe(frame);
+    expect(scrubText("/_next/static/chunks/app/race/page.js:1:2")).toBe(
+      "/_next/static/chunks/app/race/page.js:1:2",
+    );
+    expect(scrubText("see /lobby or /settings/x")).toBe("see /lobby or /settings/x");
   });
 
   it("keeps a stack frame's line and column and a plain message", () => {

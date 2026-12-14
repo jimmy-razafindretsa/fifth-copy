@@ -262,6 +262,13 @@ describe("C2 redaction table", () => {
     );
   });
 
+  it("zero-width, direction marks, the BOM and DEL are written escaped too", () => {
+    const raw = "a\u200bb\u200ec\u200fd\u061ce\ufefff\u007fg";
+    expect(redact({ message: raw }).message).toBe(
+      "a\\u200bb\\u200ec\\u200fd\\u061ce\\ufefff\\u007fg",
+    );
+  });
+
   it("an escaped string is still cut to 2000 characters", () => {
     expect(redact({ stack: "\u2028".repeat(3000) }).stack).toHaveLength(2000);
   });

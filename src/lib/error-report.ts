@@ -84,6 +84,16 @@ const ABSOLUTE_URL =
 /** A relative URL (`/api/x?code=...`): its query and fragment go. */
 const RELATIVE_URL =
   /(^|[\s("'`=,[])(\/[^\s?#()"'`]*)[?#][^\s()"'`]*?((?::\d+)*)(?=[\s()"'`,\]]|$)/g;
+/** The dynamic routes (`src/app/<prefix>/[param]`): what follows the prefix is a code or a token. */
+const DYNAMIC = "(?:lobby|race|watch|invite|results)";
+const PATH_REST = "[^\\s?#()\"'`,\\]]+?((?::\\d+)*)(?=[\\s?#()\"'`,\\]]|$)";
+/** A dynamic route right after a URL's origin (any scheme): the rest of the path goes. */
+const ABSOLUTE_DYNAMIC = new RegExp(
+  `(\\b[a-z][a-z0-9+.-]*:\\/\\/[^\\s/?#()"'\`]*\\/${DYNAMIC}\\/)${PATH_REST}`,
+  "gi",
+);
+/** A relative URL that starts with a dynamic route; `/_next/` script paths never match. */
+const RELATIVE_DYNAMIC = new RegExp(`(^|[\\s("'\`=,[])(\\/${DYNAMIC}\\/)${PATH_REST}`, "gi");
 const EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
 const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
 const IPV4 = new RegExp(`\\b${OCTET}(?:\\.${OCTET}){3}\\b`, "g");
@@ -101,12 +111,15 @@ function isIpv6(s: string): boolean {
 
 /**
  * `s` without what a URL or a message can carry about a person: URL userinfo, queries and
- * fragments (any scheme, and relative URLs), email addresses and IP addresses.
+ * fragments (any scheme, and relative URLs), the code or token after a dynamic route prefix
+ * (`/lobby/[path]`), email addresses and IP addresses.
  */
 export function scrubText(s: string): string {
   return s
     .replace(ABSOLUTE_URL, "$1$2$3")
     .replace(RELATIVE_URL, "$1$2$3")
+    .replace(ABSOLUTE_DYNAMIC, "$1[path]$2")
+    .replace(RELATIVE_DYNAMIC, "$1$2[path]$3")
     .replace(EMAIL, "[email]")
     .replace(IPV4, "[ip]")
     .replace(IPV6_CANDIDATE, (match, head: string, ip: string) =>

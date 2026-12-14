@@ -21,6 +21,9 @@ removes a directory that does not exist there and succeeds, so the files on the 
 behind for a user whose rows are gone. That breaks docs/privacy/retention.md ("Avatars: until replaced,
 rejected or the account is deleted"). Guests may upload an avatar (`uploadAvatar`).
 
+The discovered card #1015 (a worker job that sweeps orphaned avatar directories) meets the same wall:
+the worker cannot list the web volume. Whatever this ADR picks also decides how #1015 is built.
+
 Until this is decided, the purge selects only guests with `avatarKey = null` (no files) and logs how many
 it kept (`keptWithAvatar`), so nothing is orphaned and nothing is deleted that the docs do not promise.
 

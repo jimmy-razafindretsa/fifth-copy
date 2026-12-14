@@ -484,6 +484,20 @@
       "supersededBy": [],
       "rule": "Server code logs only through its container's in-repo logger (web and worker `src/server/logger.ts`, race server `services/race-server/src/logger.ts`) as one JSON line with level, time, msg, service and release plus flat scalar fields, never a forbidden field of this ADR (names, secrets, codes, tokens, IP, user agent, typed text, bodies, query strings); an unhandled error is one `error` line whose `msg` is `error.report`, with a `source`, browser errors arrive through the same-origin `/api/errors` route, and no logging package, error SDK or external log or error service is added without a new ADR.",
       "file": "docs/adr/0028-logging-and-error-reporting.md"
+    },
+    {
+      "id": "0029",
+      "title": "How a deletion run by the worker removes the user's avatar files",
+      "status": "proposed",
+      "category": "architecture",
+      "scope": [
+        "src/features/identity/jobs/purge-inactive-guests.ts",
+        "src/worker/deletion-steps.ts"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "rule": "A deletion the worker runs must not leave a user's avatar files behind; until this ADR is decided, the guest purge keeps every guest that has an avatar (`avatarKey` set) and counts it in its log line.",
+      "file": "docs/adr/0029-avatar-files-of-worker-deletions.md"
     }
   ]
 }

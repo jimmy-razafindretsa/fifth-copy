@@ -1,6 +1,7 @@
 import "server-only";
 import { INTERNAL_NONCE_HEX, INTERNAL_NONCE_TTL_S } from "@fifth-copy/protocol";
 import { env } from "@/env";
+import { logger, type LogFields } from "../logger";
 import { createRedisClient } from "../redis";
 
 // The web's internal-request replay store (#716, ARCHITECTURE 10): race server -> web requests
@@ -13,10 +14,9 @@ export const NONCE_TIMEOUT_MS = 1_000;
 /** `claimed`: first use; `replay`: seen within the TTL; `unavailable`: Redis down or slow (refuse, 503). */
 export type NonceClaim = "claimed" | "replay" | "unavailable";
 export type NonceStore = { claim(nonce: string): Promise<NonceClaim> };
-type Warn = (msg: string, fields: Record<string, unknown>) => void;
+type Warn = (msg: string, fields: LogFields) => void;
 
-const defaultWarn: Warn = (msg, fields) =>
-  console.warn(JSON.stringify({ level: "warn", msg, ...fields }));
+const defaultWarn: Warn = (msg, fields) => logger.warn(msg, fields);
 
 /** The web's own key family (ADR 0008: one owner per family), distinct from the race server's `internal:nonce:`. */
 export function webNonceKey(nonce: string): string {

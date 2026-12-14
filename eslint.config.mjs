@@ -17,6 +17,19 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // ADR 0028 (#1006): server code logs only through src/server/logger.ts, its one console writer.
+    files: [
+      "src/server/**/*.{ts,tsx}",
+      "src/app/api/**/*.{ts,tsx}",
+      "src/worker/**/*.{ts,tsx}",
+      "src/features/*/{actions,queries,jobs,merge,invites,avatars}/**/*.{ts,tsx}",
+    ],
+    ignores: ["src/server/logger.ts"],
+    rules: {
+      "no-console": "error",
+    },
+  },
+  {
     // Race server: env only through services/race-server/src/env.ts; never the Next.js app (ADR 0006).
     files: ["services/race-server/**/*.ts"],
     ignores: ["services/race-server/src/env.ts", "services/race-server/src/**/*.test.ts"],

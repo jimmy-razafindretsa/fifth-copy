@@ -2,10 +2,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Redis } from "ioredis";
 import { createLimiter, type LimitRule } from "@fifth-copy/limiter";
+import { logger, type LogFields } from "../logger";
 import { createRedisClient } from "../redis";
 
 // The web app's side of the shared limiter (ADR 0020): one table of actions, one lazy Redis client,
-// fail open. Pure of `env`: `index.ts` wires it to `env.REDIS_URL`; tests build their own.
+// fail open. Reads no `env` itself: `index.ts` wires it to `env.REDIS_URL`; tests build their own.
 
 export type LimitAction =
   | "join-by-code"
@@ -136,12 +137,11 @@ export type WebLimit = ((action: LimitAction, subject: string) => Promise<LimitV
    */
   clear(action: LimitAction, subject: string): Promise<void>;
 };
-type Warn = (msg: string, fields: Record<string, unknown>) => void;
+type Warn = (msg: string, fields: LogFields) => void;
 
 const ALLOW: LimitVerdict = { ok: true, retryAfterMs: 0 };
 
-export const defaultWarn: Warn = (msg, fields) =>
-  console.warn(JSON.stringify({ level: "warn", msg, ...fields }));
+export const defaultWarn: Warn = (msg, fields) => logger.warn(msg, fields);
 
 /**
  * `url` absent: every call is allowed (one warning in production). Otherwise the Redis client is

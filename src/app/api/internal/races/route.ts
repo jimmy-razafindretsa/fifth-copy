@@ -7,6 +7,7 @@ import {
 import { env } from "@/env";
 import { startRace } from "@/features/results";
 import { webNonceStore } from "@/server/internal-api/nonces";
+import { logger } from "@/server/logger";
 import { internalRefusalResponse, requireInternal } from "@/server/internal-api/verify";
 
 const refuse = (status: number, error: InternalError["error"]) =>
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
     if (!result.ok) return refuse(result.error === "not-found" ? 404 : 409, result.error);
     return Response.json(result.response);
   } catch {
-    console.error(JSON.stringify({ level: "error", msg: "internal", path: "/api/internal/races" }));
+    logger.error("internal", { path: "/api/internal/races" });
     return new Response(null, { status: 500 });
   }
 }

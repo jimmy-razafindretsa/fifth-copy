@@ -341,7 +341,7 @@ describe.skipIf(!testDatabaseUrl)(
     });
 
     it("C5: a failure on the keystrokes write leaves no RaceResult row (one transaction)", async () => {
-      vi.spyOn(console, "error").mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const raceId = await startedRace();
       const failing = new Proxy(db, {
         get(target, key) {
@@ -367,9 +367,18 @@ describe.skipIf(!testDatabaseUrl)(
       const res = await signed(request(raceId));
       expect(res.status).toBe(500);
       expect(await res.text()).toBe("");
-      for (const call of vi.mocked(console.error).mock.calls) {
+      for (const call of errorSpy.mock.calls) {
         expect(JSON.stringify(call)).not.toContain("secret detail");
       }
+      // #1006 C5: one logger line at error, msg and path kept.
+      expect(errorSpy.mock.calls.map((c) => JSON.parse(String(c[0])) as unknown)).toEqual([
+        expect.objectContaining({
+          level: "error",
+          msg: "internal",
+          service: "web",
+          path: "/api/internal/races/:id/results",
+        }),
+      ]);
       state.db = db;
       const rows = await rowsOf(raceId);
       expect(rows.results).toHaveLength(0);

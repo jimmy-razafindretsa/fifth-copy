@@ -1026,6 +1026,7 @@ export const fr = {
         mismatch: "Ce n'est pas ce que le formulaire demande. Rien n'a été supprimé.",
         unauthenticated: "Ta session est terminée. Reconnecte-toi, puis réessaie.",
         failed: "Ton dossier n'a pas pu être supprimé. Rien n'est perdu. Réessaie.",
+        "rate-limited": "Trop d'essais. Rien n'est supprimé. Réessaie plus tard.",
       },
       notice: {
         stamp: "DOSSIER SUPPRIMÉ",

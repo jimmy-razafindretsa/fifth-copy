@@ -187,4 +187,18 @@ test.describe("#81 delete my data", () => {
     await expectNotice(page);
     await deleteUsers(name);
   });
+
+  test("C11 a signed-in viewer never sees the notice from a ?deleted=1 link", async ({
+    page,
+    context,
+  }) => {
+    const name = guestName();
+    await plantGuest(context, name);
+    for (const url of ["/welcome?deleted=1", "/?deleted=1"]) {
+      await page.goto(url);
+      await expect(page.locator("main")).toBeVisible();
+      await expect(page.locator("[data-deleted-notice]")).toHaveCount(0);
+    }
+    await deleteUsers(name);
+  });
 });

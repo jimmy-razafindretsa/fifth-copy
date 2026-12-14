@@ -172,7 +172,7 @@ describe.skipIf(!testDatabaseUrl)("deleteUser (needs TEST_DATABASE_URL)", () => 
     });
     await deleteUserWith(d, userId);
     expect(await db.user.count({ where: { id: userId } })).toBe(0);
-    expect(d.warn).toHaveBeenCalledWith(expect.any(String), "TypeError");
+    expect(d.warn).toHaveBeenCalledWith(expect.any(String), { error: "TypeError", userId });
     expect(d.record).toHaveBeenCalledOnce();
   });
 

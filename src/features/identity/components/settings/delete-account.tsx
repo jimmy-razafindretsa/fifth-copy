@@ -25,7 +25,9 @@ export type DeleteAccountLabels = {
 };
 
 type Phase =
-  { name: "idle" } | { name: "pending" } | { name: "error"; code: DeleteMyDataResult["code"] };
+  | { name: "idle" }
+  | { name: "pending" }
+  | { name: "error"; code: DeleteMyDataResult["code"]; message?: string };
 
 /**
  * Delete my data (#81; bible 7.4 "Docket dialog", extension "Delete dialog"): the account section's
@@ -71,7 +73,7 @@ export function DeleteAccount({
         // success redirects (the action never returns), so only a refusal lands here
         const result = await action(form);
         // a redirect may also resolve without a value while the router moves on: stay pending
-        if (result) setPhase({ name: "error", code: result.code });
+        if (result) setPhase({ name: "error", code: result.code, message: result.message });
       } catch (error) {
         // the redirect to `/?deleted=1` surfaces as a thrown navigation signal: let Next handle it
         if (isRedirect(error)) throw error;
@@ -148,7 +150,7 @@ export function DeleteAccount({
           {phase.name === "error" && (
             <div id={errorId} role="alert" className={styles.errorLine}>
               <span className={styles.errorPrefix}>{labels.errorPrefix}</span>{" "}
-              {labels.errors[phase.code]}
+              {phase.message ?? labels.errors[phase.code]}
             </div>
           )}
         </form>

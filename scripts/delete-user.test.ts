@@ -28,7 +28,7 @@ function deps(overrides: Partial<DeleteDeps> = {}): DeleteDeps & Io {
   return {
     ...io,
     databaseUrl: "postgresql://u:p@localhost:5432/app",
-    avatarDir: "/nonexistent",
+    avatarDir: tmpdir(),
     guard: vi.fn(() => true),
     connect: vi.fn(() => {
       throw new Error("must not connect");
@@ -58,6 +58,27 @@ describe("delete-user CLI guards", () => {
     }
   });
 
+  it("refuses without an existing AVATAR_DIR, before touching the database", async () => {
+    for (const avatarDir of [undefined, "", "/nonexistent/avatars"]) {
+      const d = deps({ avatarDir });
+      expect(await main(["Sparrow-482", "--yes"], d)).toBe(2);
+      expect(d.guard).not.toHaveBeenCalled();
+      expect(d.connect).not.toHaveBeenCalled();
+      expect(d.err.join("\n")).toMatch(/AVATAR_DIR/);
+    }
+  });
+
+  it("the real command refuses without AVATAR_DIR (no default)", () => {
+    const r = tsx(["scripts/delete-user.ts", "Sparrow-482", "--yes"], {
+      NODE_ENV: "test",
+      PATH: process.env.PATH ?? "",
+      DATABASE_URL: REMOTE,
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toMatch(/AVATAR_DIR/);
+  });
+
   it("runs db-guard on the target URL and stops when it refuses", async () => {
     const d = deps({ databaseUrl: REMOTE, guard: vi.fn(() => false) });
     expect(await main(["Sparrow-482", "--yes"], d)).not.toBe(0);
@@ -82,6 +103,7 @@ describe("delete-user CLI guards", () => {
       NODE_ENV: "test",
       PATH: process.env.PATH ?? "",
       DATABASE_URL: REMOTE,
+      AVATAR_DIR: tmpdir(),
       DB_GUARD_ALLOWED_HOSTS: "",
     });
     expect(r.status).not.toBe(0);
@@ -141,6 +163,22 @@ describe.skipIf(!testDatabaseUrl)(
         expect.objectContaining({ event: "user.deleted", userId: user.id }),
       ]);
       expect([...d.out, ...d.err].join("\n")).not.toContain(PREFIX);
+    });
+
+    it("an account with a stored picture whose files are not under AVATAR_DIR deletes nothing", async () => {
+      const user = await account("no-files");
+      await db.user.update({ where: { id: user.id }, data: { avatarKey: `${user.id}/1` } });
+      const elsewhere = mkdtempSync(path.join(tmpdir(), "fc-delete-other-"));
+      const d = deps({
+        databaseUrl: testDatabaseUrl!,
+        avatarDir: elsewhere,
+        connect: (url: string) => createPrismaClient(url),
+      });
+      expect(await main([user.id, "--yes"], d)).toBe(1);
+      expect(d.out).toEqual([]);
+      expect(d.err.join("\n")).toMatch(/avatar files are not under AVATAR_DIR/);
+      expect(await db.user.count({ where: { id: user.id } })).toBe(1);
+      rmSync(elsewhere, { recursive: true, force: true });
     });
 
     it("an unknown account deletes nothing", async () => {

@@ -1,8 +1,13 @@
 /** Why `deleteMyData` refused (success never returns: it redirects to `/?deleted=1`). */
 export type DeleteMyDataResult = {
   ok: false;
-  /** `mismatch`: the typed confirmation is wrong; `unauthenticated`: nobody to delete; `failed`: try again. */
-  code: "mismatch" | "unauthenticated" | "failed";
+  /**
+   * `mismatch`: the typed confirmation is wrong; `unauthenticated`: nobody to delete; `failed`: try
+   * again; `rate-limited`: too many attempts, `message` says when to retry.
+   */
+  code: "mismatch" | "unauthenticated" | "failed" | "rate-limited";
+  /** The localized retry sentence of a `rate-limited` refusal. */
+  message?: string;
 };
 
 /** What a guest (or an account without a username) types to confirm. */

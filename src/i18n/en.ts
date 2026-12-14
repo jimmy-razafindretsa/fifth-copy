@@ -1081,6 +1081,7 @@ export const en = {
         mismatch: "That is not what the form asks for. Nothing was deleted.",
         unauthenticated: "Your session has ended. Sign in again, then retry.",
         failed: "Your file could not be deleted. Nothing was lost. Try again.",
+        "rate-limited": "Too many tries. Nothing was deleted. Try again later.",
       },
       notice: {
         stamp: "FILE DELETED",

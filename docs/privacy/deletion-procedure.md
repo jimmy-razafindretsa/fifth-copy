@@ -29,13 +29,17 @@ cookie) or who prefers to ask:
    results). When identity cannot be confirmed, nothing is deleted and the teacher says so to the student.
 3. The teacher sends the person in charge the username or typist name, never the student's real name, and says
    the identity was confirmed.
-4. The person in charge runs the operator script on the production database (see the
-   [runbook](../ops/runbook.md) for the Railway shell and `DB_GUARD_ALLOWED_HOSTS`):
+4. The person in charge runs the operator script **inside the web container** (`railway ssh --service web`), the
+   only place where the avatar volume is mounted (`AVATAR_DIR=/data/avatars`, ADR 0014, 0019); see the
+   [runbook](../ops/runbook.md) for the Railway shell and `DB_GUARD_ALLOWED_HOSTS`:
    ```
    npx tsx scripts/delete-user.ts <username|typist name|id> --yes
    ```
-   It runs `scripts/db-guard.sh` first, refuses without `--yes`, finds exactly one account (several matches: pass
-   the id), runs the same `deleteUser` core as the settings action and prints only the deleted user id.
+   It runs `scripts/db-guard.sh` first, refuses without `--yes`, refuses when `AVATAR_DIR` is unset or not a
+   directory, finds exactly one account (several matches: pass the id), refuses when that account has a stored
+   picture whose files are not under `AVATAR_DIR` (nothing is deleted), runs the same `deleteUser` core as the
+   settings action and prints only the deleted user id. Run from a local checkout, it cannot reach the avatar
+   volume and stops before deleting anything.
 5. The person in charge keeps the printed id and the date in the private request record (never in this repo, an
    issue or a log) until the backup window has passed ([backup-retention.md](backup-retention.md)).
 

@@ -29,8 +29,8 @@ export type DeleteUserDeps = {
   avatars: Pick<AvatarStore, "delete">;
   /** Writes the one `user.deleted` line. */
   record: (event: DeletedEvent) => void;
-  /** A cleanup after commit failed: only the error's name is passed. */
-  warn: (msg: string, error: string) => void;
+  /** A cleanup after commit failed: the error's name and the deleted id (no other field). */
+  warn: (msg: string, fields: { error: string; userId: string }) => void;
   /** Every Prisma model name (`MODEL_NAMES`), for the fail-closed coverage check. */
   modelNames: readonly string[];
   /** The features' registered steps (default: the registry). Identity's own steps always run. */
@@ -74,10 +74,11 @@ export async function deleteUserWith(deps: DeleteUserDeps, id: string): Promise<
   try {
     await deps.avatars.delete(id);
   } catch (error) {
-    deps.warn(
-      "avatar cleanup after deletion failed",
-      error instanceof Error ? error.name : "unknown",
-    );
+    // the row is gone; the files stay until removed by hand: the id says whose
+    deps.warn("avatar cleanup after deletion failed", {
+      error: error instanceof Error ? error.name : "unknown",
+      userId: id,
+    });
   }
   deps.record({ event: "user.deleted", userId: id });
   return counts;
@@ -96,7 +97,7 @@ export async function deleteUser(id: string): Promise<DeletionCounts> {
       db,
       avatars: avatarStore,
       record: (event) => logger.info("user deleted", event),
-      warn: (msg, error) => logger.warn(msg, { error }),
+      warn: (msg, fields) => logger.warn(msg, fields),
       modelNames: MODEL_NAMES,
     },
     id,

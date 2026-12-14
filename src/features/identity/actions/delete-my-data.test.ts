@@ -10,6 +10,11 @@ const s = vi.hoisted(() => ({
   row: null as null | { isGuest: boolean; username: string | null },
   calls: [] as string[],
   deleteFails: false,
+  /** the raw fc_guest cookie; "signed:<id>" verifies to <id> */
+  guestCookie: undefined as string | undefined,
+  guestRow: null as null | { isGuest: boolean },
+  limited: false,
+  failIds: [] as string[],
 }));
 
 vi.mock("@/server/auth", () => {
@@ -17,6 +22,8 @@ vi.mock("@/server/auth", () => {
   return {
     UnauthenticatedError,
     GUEST_COOKIE: "fc_guest",
+    verifyGuestCookie: (raw: string | undefined, secret: string) =>
+      secret === "test-secret" && raw?.startsWith("signed:") ? raw.slice("signed:".length) : null,
     requireViewer: async () => {
       if (!s.viewer) throw new UnauthenticatedError();
       return s.viewer;
@@ -25,11 +32,22 @@ vi.mock("@/server/auth", () => {
   };
 });
 vi.mock("@/features/preferences", () => ({ THEME_COOKIE: "theme" }));
+vi.mock("@/env", () => ({ env: { AUTH_SECRET: "test-secret" } }));
+vi.mock("../auth/throttle", () => ({
+  throttleDeleteMyData: async (id: string) => {
+    s.calls.push(`limit:${id}`);
+    return s.limited ? { ok: false, retryAfterMs: 120_000 } : { ok: true, retryAfterMs: 0 };
+  },
+  throttledMessage: async (ms: number) => `wait ${ms}`,
+}));
 vi.mock("@/server/db", () => ({
   db: {
     user: {
       findUnique: async (args: { where: { id: string } }) => {
         s.calls.push(`read:${args.where.id}`);
+        if (args.where.id !== s.viewer?.id && s.guestCookie === `signed:${args.where.id}`) {
+          return s.guestRow;
+        }
         return s.row;
       },
     },
@@ -38,15 +56,22 @@ vi.mock("@/server/db", () => ({
 vi.mock("../delete/delete-user", () => ({
   deleteUser: async (id: string) => {
     s.calls.push(`delete:${id}`);
-    if (s.deleteFails) throw new Error("db down");
+    if (s.deleteFails || s.failIds.includes(id)) throw new Error("db down");
     return {};
   },
 }));
 vi.mock("@/server/logger", () => ({
-  logger: { warn: (msg: string) => void s.calls.push(`warn:${msg}`) },
+  logger: {
+    warn: (msg: string, fields: { userId?: string }) =>
+      void s.calls.push(`warn:${msg}${fields.userId ? `:${fields.userId}` : ""}`),
+  },
 }));
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ delete: (name: string) => void s.calls.push(`clear:${name}`) }),
+  cookies: async () => ({
+    get: (name: string) =>
+      name === "fc_guest" && s.guestCookie !== undefined ? { value: s.guestCookie } : undefined,
+    delete: (name: string) => void s.calls.push(`clear:${name}`),
+  }),
 }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -77,20 +102,24 @@ describe("deleteMyData (#81 C5)", () => {
     s.row = null;
     s.calls = [];
     s.deleteFails = false;
+    s.guestCookie = undefined;
+    s.guestRow = null;
+    s.limited = false;
+    s.failIds = [];
   });
 
   it("an account confirms with its username: deleted, cookies cleared, lands on /?deleted=1", async () => {
     s.viewer = { id: "acc-1", isGuest: false };
     s.row = { isGuest: false, username: "Ada_77" };
     await expect(deleteMyData(form({ confirmation: "Ada_77" }))).rejects.toThrow("NEXT_REDIRECT");
-    expect(s.calls).toEqual(["read:acc-1", "delete:acc-1", ...SUCCESS]);
+    expect(s.calls).toEqual(["limit:acc-1", "read:acc-1", "delete:acc-1", ...SUCCESS]);
   });
 
   it("a guest confirms with DELETE", async () => {
     s.viewer = { id: "g-1", isGuest: true };
     s.row = { isGuest: true, username: null };
     await expect(deleteMyData(form({ confirmation: " DELETE " }))).rejects.toThrow("NEXT_REDIRECT");
-    expect(s.calls).toEqual(["read:g-1", "delete:g-1", ...SUCCESS]);
+    expect(s.calls).toEqual(["limit:g-1", "read:g-1", "delete:g-1", ...SUCCESS]);
   });
 
   it("an account without a username (provider sign-in only) confirms with DELETE", async () => {
@@ -106,7 +135,7 @@ describe("deleteMyData (#81 C5)", () => {
     for (const confirmation of ["ada_77", "DELETE", "", "Ada_7"]) {
       s.calls = [];
       expect(await deleteMyData(form({ confirmation }))).toEqual({ ok: false, code: "mismatch" });
-      expect(s.calls).toEqual(["read:acc-1"]);
+      expect(s.calls).toEqual(["limit:acc-1", "read:acc-1"]);
     }
     s.calls = [];
     expect(await deleteMyData(form({}))).toEqual({ ok: false, code: "mismatch" });
@@ -114,7 +143,7 @@ describe("deleteMyData (#81 C5)", () => {
       ok: false,
       code: "mismatch",
     });
-    expect(s.calls).toEqual([]);
+    expect(s.calls).toEqual(["limit:acc-1", "limit:acc-1"]);
   });
 
   it("a guest typing a username does not pass", async () => {
@@ -152,7 +181,69 @@ describe("deleteMyData (#81 C5)", () => {
       ok: false,
       code: "failed",
     });
-    expect(s.calls).toEqual(["read:acc-1", "delete:acc-1", "warn:delete my data failed"]);
+    expect(s.calls).toEqual([
+      "limit:acc-1",
+      "read:acc-1",
+      "delete:acc-1",
+      "warn:delete my data failed",
+    ]);
+  });
+
+  it("rate-limits attempts per viewer before any lookup", async () => {
+    s.viewer = { id: "acc-1", isGuest: false };
+    s.row = { isGuest: false, username: "Ada_77" };
+    s.limited = true;
+    expect(await deleteMyData(form({ confirmation: "Ada_77" }))).toEqual({
+      ok: false,
+      code: "rate-limited",
+      message: "wait 120000",
+    });
+    expect(s.calls).toEqual(["limit:acc-1"]);
+  });
+
+  it("an account session over another unmerged guest's signed cookie deletes that guest too", async () => {
+    s.viewer = { id: "acc-1", isGuest: false };
+    s.row = { isGuest: false, username: "Ada_77" };
+    s.guestCookie = "signed:g-9";
+    s.guestRow = { isGuest: true };
+    await expect(deleteMyData(form({ confirmation: "Ada_77" }))).rejects.toThrow("NEXT_REDIRECT");
+    expect(s.calls).toEqual([
+      "limit:acc-1",
+      "read:acc-1",
+      "delete:acc-1",
+      "read:g-9",
+      "delete:g-9",
+      ...SUCCESS,
+    ]);
+  });
+
+  it("a guest cookie naming the viewer, an account, or failing its signature deletes nobody else", async () => {
+    s.viewer = { id: "acc-1", isGuest: false };
+    s.row = { isGuest: false, username: "Ada_77" };
+    for (const [cookie, guestRow] of [
+      ["signed:acc-1", null],
+      ["signed:acc-2", { isGuest: false }],
+      ["signed:gone", null],
+      ["forged:g-9", { isGuest: true }],
+    ] as const) {
+      s.calls = [];
+      s.guestCookie = cookie;
+      s.guestRow = guestRow;
+      await expect(deleteMyData(form({ confirmation: "Ada_77" }))).rejects.toThrow("NEXT_REDIRECT");
+      expect(s.calls.filter((c) => c.startsWith("delete:"))).toEqual(["delete:acc-1"]);
+      expect(s.calls.slice(-SUCCESS.length)).toEqual(SUCCESS);
+    }
+  });
+
+  it("a failed guest cleanup is logged with its id and still signs the viewer out", async () => {
+    s.viewer = { id: "acc-1", isGuest: false };
+    s.row = { isGuest: false, username: "Ada_77" };
+    s.guestCookie = "signed:g-9";
+    s.guestRow = { isGuest: true };
+    s.failIds = ["g-9"];
+    await expect(deleteMyData(form({ confirmation: "Ada_77" }))).rejects.toThrow("NEXT_REDIRECT");
+    expect(s.calls).toContain("warn:delete my data: guest cleanup failed:g-9");
+    expect(s.calls.slice(-SUCCESS.length)).toEqual(SUCCESS);
   });
 
   it("C6: documents in its header why presence needs no action (ADR 0008)", () => {

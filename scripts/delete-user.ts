@@ -6,11 +6,14 @@
  * Runs scripts/db-guard.sh on DATABASE_URL, then deletes the account and everything it owns with the
  * same core as the settings action (`deleteUserWith`, src/features/identity/delete/delete-user.ts): every
  * feature's deletion step and the User row in one transaction, then its avatar files under AVATAR_DIR.
- * Refuses without `--yes`. Prints only the deleted user id on stdout; the `user.deleted` record goes to
+ * Refuses without `--yes`, and without AVATAR_DIR naming an existing directory (the web container's
+ * avatar volume); an account with a stored picture must have its files there, or nothing is deleted. Prints only the deleted user id on stdout; the `user.deleted` record goes to
  * stderr as one JSON line (the same shape as the web app's log), never a name.
  */
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
+import { statSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MODEL_NAMES } from "../src/server/db-models";
 import { createPrismaClient } from "../src/server/db-client";
@@ -55,6 +58,12 @@ export async function main(argv: readonly string[], deps: DeleteDeps): Promise<n
     deps.printError("delete-user: AVATAR_DIR is not set");
     return 2;
   }
+  // The avatar volume must be the one the web app writes to: the store removes files with `force`, so
+  // a wrong or missing root would delete nothing and still report success. Run inside the web container.
+  if (!isDirectory(deps.avatarDir)) {
+    deps.printError("delete-user: AVATAR_DIR is not a directory; run inside the web container");
+    return 2;
+  }
   if (!deps.guard(deps.databaseUrl)) return 1;
 
   const db = deps.connect(deps.databaseUrl);
@@ -67,7 +76,7 @@ export async function main(argv: readonly string[], deps: DeleteDeps): Promise<n
           { usernameNormalized: normalizeUsername(target) },
         ],
       },
-      select: { id: true },
+      select: { id: true, avatarKey: true },
       take: 2,
     });
     if (matches.length === 0) {
@@ -78,7 +87,14 @@ export async function main(argv: readonly string[], deps: DeleteDeps): Promise<n
       deps.printError("delete-user: several accounts match; pass the user id");
       return 1;
     }
-    const id = matches[0]!.id;
+    const { id, avatarKey } = matches[0]!;
+    // A stored picture must be found under this root before anything is deleted.
+    if (avatarKey !== null && !isDirectory(path.join(deps.avatarDir, id))) {
+      deps.printError(
+        "delete-user: the account's avatar files are not under AVATAR_DIR; nothing deleted",
+      );
+      return 1;
+    }
     await deleteUserWith(
       {
         db,
@@ -92,7 +108,8 @@ export async function main(argv: readonly string[], deps: DeleteDeps): Promise<n
               ...event,
             }),
           ),
-        warn: (msg, error) => deps.printError(`delete-user: ${msg} (${error})`),
+        warn: (msg, { error, userId }) =>
+          deps.printError(`delete-user: ${msg} (${error}) ${userId}`),
         modelNames: MODEL_NAMES,
         steps: await loadFeatureDeletionSteps(FEATURES),
       },
@@ -102,6 +119,14 @@ export async function main(argv: readonly string[], deps: DeleteDeps): Promise<n
     return 0;
   } finally {
     await db.$disconnect();
+  }
+}
+
+function isDirectory(dir: string): boolean {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
   }
 }
 
@@ -115,8 +140,8 @@ function runGuard(databaseUrl: string): boolean {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2), {
     databaseUrl: process.env.DATABASE_URL,
-    // the web app's default (src/env.ts)
-    avatarDir: process.env.AVATAR_DIR ?? ".data/avatars",
+    // no default: the operator names the mounted avatar volume (the web container sets it)
+    avatarDir: process.env.AVATAR_DIR,
     guard: runGuard,
     connect: createPrismaClient,
     avatars: (dir) => new FsAvatarStore(dir),

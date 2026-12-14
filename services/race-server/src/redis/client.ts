@@ -1,4 +1,5 @@
 import { Redis } from "ioredis";
+import { logger } from "../logger";
 
 /**
  * The race server's Redis connection (ADR 0008). Lazy: nothing connects until the first command or
@@ -14,9 +15,7 @@ export function createRedis(url: string, { keyPrefix }: { keyPrefix?: string } =
   });
   // ioredis emits `error` on every failed (re)connect; without a listener the process crashes.
   redis.on("error", (err: NodeJS.ErrnoException) => {
-    console.error(
-      JSON.stringify({ level: "error", msg: "redis error", code: err.code ?? "unknown" }),
-    );
+    logger.error("redis error", { code: err.code ?? "unknown" });
   });
   return redis;
 }

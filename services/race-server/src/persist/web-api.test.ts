@@ -18,6 +18,7 @@ import {
   WEB_API_TIMEOUT_MS,
   WebApiStatusError,
 } from "./web-api";
+import { captureLogs } from "../testing/logs";
 
 const SECRET = "web-api-test-secret-0123456789abcdef";
 const RACE_ID = "6f1c2a4e-8b9d-4c3e-9f0a-1b2c3d4e5f60";
@@ -61,7 +62,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("createWebApi.startRace (C4)", () => {
   it("POSTs the signed body to /api/internal/races and returns the parsed answer", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     const fetchImpl = vi.fn(async () => json(200, answer));
     const { api, clock, scheduler } = setup(fetchImpl as unknown as typeof fetch);
 
@@ -87,7 +88,7 @@ describe("createWebApi.startRace (C4)", () => {
   });
 
   it("rejects on a 5xx, a 4xx, a thrown fetch and a 200 with an invalid body", async () => {
-    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logs = captureLogs();
     const replies: (() => Promise<Response>)[] = [
       async () => json(500, { error: "boom" }),
       async () => json(409, { v: PROTOCOL_VERSION, error: "conflict" }),
@@ -102,15 +103,19 @@ describe("createWebApi.startRace (C4)", () => {
       await expect(api.startRace(request)).rejects.toThrow();
       expect(scheduler.armed()).toBe(0);
     }
-    // Outcome lines only: never the body or the signature.
-    for (const [line] of logs.mock.calls) {
-      expect(String(line)).not.toContain("boom");
-      expect(String(line)).not.toContain(INTERNAL_HEADERS.signature);
+    // Outcome lines only: never the body or the signature. A failed call is a warn (#1007 C3).
+    const lines = logs.byMsg("web-api");
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    for (const line of logs.lines) {
+      expect(JSON.stringify(line)).not.toContain("boom");
+      expect(JSON.stringify(line)).not.toContain(INTERNAL_HEADERS.signature);
     }
+    for (const line of lines) expect(line.level).toBe(line.outcome === "ok" ? "info" : "warn");
+    expect(lines.filter((l) => l.outcome === "failed").length).toBeGreaterThanOrEqual(3);
   });
 
   it("rejects a fetch that never resolves once 5 s pass on the server clock, and aborts it", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     let signal: AbortSignal | undefined;
     const fetchImpl = (_url: URL, init: RequestInit) => {
       signal = init.signal ?? undefined;
@@ -130,7 +135,7 @@ describe("createWebApi.startRace (C4)", () => {
   });
 
   it("asks fetch not to follow redirects and rejects a 3xx", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     const fetchImpl = vi.fn(
       async () =>
         new Response(null, { status: 302, headers: { location: "http://elsewhere.test/" } }),
@@ -142,7 +147,7 @@ describe("createWebApi.startRace (C4)", () => {
   });
 
   it("over real HTTP, a redirect is not followed: the target is never called", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     const hits: string[] = [];
     const server = createServer((req, res) => {
       hits.push(req.url ?? "");
@@ -172,7 +177,7 @@ describe("createWebApi.startRace (C4)", () => {
   });
 
   it("rejects a response larger than the cap without reading all of it", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     const chunk = new Uint8Array(16 * 1024).fill(0x20);
     let produced = 0;
     const endless = new ReadableStream<Uint8Array>({
@@ -239,7 +244,7 @@ describe("createWebApi.postResults (#189)", () => {
   };
 
   it("POSTs the signed chunk to /api/internal/races/:id/results and parses the ack", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     const ack = { v: PROTOCOL_VERSION, raceId: RACE_ID, persisted: [1] };
     const fetchImpl = vi.fn(async () => json(200, ack));
     const { api, clock, scheduler } = setup(fetchImpl as unknown as typeof fetch);
@@ -277,7 +282,7 @@ describe("createWebApi.closeLobby (#734)", () => {
   };
 
   it("POSTs the signed close to /api/internal/lobbies/:id/close (id encoded) and parses the answer", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     const fetchImpl = vi.fn(async () =>
       json(200, { v: PROTOCOL_VERSION, lobbyId: close.lobbyId, changed: true }),
     );
@@ -304,7 +309,7 @@ describe("createWebApi.closeLobby (#734)", () => {
   });
 
   it("a non-200 rejects with a WebApiStatusError carrying the status; a bad body rejects", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     const notFound = setup((async () =>
       json(404, { v: PROTOCOL_VERSION, error: "not-found" })) as unknown as typeof fetch);
     await expect(notFound.api.closeLobby(close)).rejects.toEqual(new WebApiStatusError(404));

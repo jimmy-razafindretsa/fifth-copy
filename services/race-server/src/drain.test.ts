@@ -12,13 +12,14 @@ import {
   until,
   type Booted,
 } from "./testing/harness";
+import { captureLogs } from "./testing/logs";
 
 // #704 C1: a SIGTERM drains the race server (Railway replaces it on deploy). Real Redis, fake clock
 // and scheduler; recovery off (shared db), so these tests exercise the drain alone.
 
 let b: Booted | undefined;
 beforeEach(() => {
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  captureLogs();
 });
 afterEach(async () => {
   vi.restoreAllMocks();

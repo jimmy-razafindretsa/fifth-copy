@@ -15,11 +15,9 @@ import {
 import type { Clock } from "../clock";
 import type { RoomRegistry } from "../rooms/registry";
 import { spectatorRoom } from "./rooms";
+import { logger } from "../logger";
 
 type SpectatorSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 /**
  * The read-only edge of a `spectator` token (#187, ADR 0006 point 8, ARCHITECTURE 7.8). The socket
@@ -81,10 +79,10 @@ export function attachSpectator(
           ranking: [],
         });
       }
-      log("spectating", { lobby, members: members.length });
+      logger.info("spectating", { lobby, members: members.length });
     })
     .catch(() => {
-      log("spectate failed", { lobby });
+      logger.error("spectate failed", { lobby });
       socket.disconnect(true);
     });
 

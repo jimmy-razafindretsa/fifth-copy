@@ -28,6 +28,7 @@ import {
   VOID_TTL_S,
 } from "./keys";
 import { RECONCILE_MS } from "./registry";
+import { captureLogs } from "../testing/logs";
 
 // #204: room recovery after a restart and after a Redis loss (ADR 0008 "Restart behaviour"), real
 // Redis, fake clock and scheduler. Each test runs in a key space of its own (ioredis keyPrefix), so
@@ -38,7 +39,7 @@ const v = PROTOCOL_VERSION;
 let open: { b: Booted; redis: Redis } | undefined;
 
 beforeEach(() => {
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  captureLogs();
 });
 afterEach(async () => {
   vi.restoreAllMocks();

@@ -27,6 +27,7 @@ import { lobbyHostOutboxId, sendLobbyHost, setLobbyHostRequest } from "./lobby-h
 import { createOutbox, retryDelayMs } from "./outbox";
 import { WebApiStatusError, type WebApi } from "./web-api";
 import { buildResults, sendResults } from "./results";
+import { captureLogs } from "../testing/logs";
 
 // #189 C2, C3: the results outbox on real Redis, in a key space of its own (ioredis keyPrefix), so
 // no other test file's server drains these entries and these servers drain no one else's.
@@ -44,7 +45,7 @@ afterAll(async () => {
   redis.disconnect();
 });
 beforeEach(() => {
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  captureLogs();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -186,6 +187,7 @@ describe("outbox (C2)", () => {
   });
 
   it("a rejected send is retried; after 24 h on the clock the race is dropped", async () => {
+    const logs = captureLogs();
     const { clock, scheduler, sent, outbox } = setup([]);
     const [entry] = results(1);
     const id = entry!.raceId;
@@ -197,6 +199,13 @@ describe("outbox (C2)", () => {
     await settle();
     expect(scheduler.armed()).toBe(0);
     expect(await pendingIn(id)).toEqual({ length: 0, listed: false });
+    // #1007 C3: the retry is a warn, giving up is an error.
+    expect(logs.byMsg("outbox retry").filter((l) => l.id === id)[0]).toMatchObject({
+      level: "warn",
+    });
+    expect(logs.byMsg("outbox gave up").filter((l) => l.id === id)).toEqual([
+      expect.objectContaining({ level: "error", service: "race-server", attempts: 2 }),
+    ]);
     outbox.close();
   });
 

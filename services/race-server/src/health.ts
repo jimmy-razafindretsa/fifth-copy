@@ -1,6 +1,7 @@
 import type { RequestListener } from "node:http";
 import { PROTOCOL_VERSION } from "@fifth-copy/protocol";
 import { ENGINE_VERSION } from "@fifth-copy/engine";
+import { EMPTY_LOAD, type Load } from "./metrics";
 
 export type Health = {
   ok: boolean;
@@ -12,6 +13,11 @@ export type Health = {
   /** Live rooms; the deploy job waits for 0 before replacing the process (ADR 0012). */
   rooms: number;
   draining: boolean;
+  /**
+   * The process's own health numbers (#422, `metrics.ts`): numbers and the `slow` flag only. Never
+   * read for the status code, so Railway's health check never restarts a slow server.
+   */
+  load: Load;
 };
 
 /** Pure so it can be unit-tested; createHealthHandler wires it to GET /health. */
@@ -19,6 +25,7 @@ export function healthBody(state: {
   rooms: number;
   draining: boolean;
   commit?: string | null;
+  load?: Load;
 }): Health {
   return {
     ok: !state.draining,
@@ -28,15 +35,21 @@ export function healthBody(state: {
     commit: state.commit ?? null,
     rooms: state.rooms,
     draining: state.draining,
+    load: state.load ?? EMPTY_LOAD,
   };
 }
 
-/** HTTP handler: GET /health from live sources (rooms = registry.count()), 404 for anything else. */
+/**
+ * HTTP handler: GET /health from live sources (rooms = registry.count(), load = metrics), 404 for
+ * anything else. The status code depends on draining only (ADR 0019).
+ */
 export function createHealthHandler(source: {
   rooms: () => number;
   draining: () => boolean;
   /** Fixed for the process: the commit Railway built it from. */
   commit?: string | null;
+  /** The metrics registry's `load()`, read per request (#422). */
+  load?: () => Load;
 }): RequestListener {
   return (req, res) => {
     if (req.method === "GET" && req.url === "/health") {
@@ -44,6 +57,7 @@ export function createHealthHandler(source: {
         rooms: source.rooms(),
         draining: source.draining(),
         commit: source.commit,
+        load: source.load?.(),
       });
       res.writeHead(body.ok ? 200 : 503, { "content-type": "application/json" });
       res.end(JSON.stringify(body));

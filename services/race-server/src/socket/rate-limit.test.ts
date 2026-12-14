@@ -353,6 +353,35 @@ describe("createSocketGuard (unit)", () => {
     expect(socket.disconnected).toBe(true);
   });
 
+  it("#422: every message the guard drops counts as one rejected payload; fail-closed drops do not", async () => {
+    const refused = vi.fn();
+    const burst = fakeSocket();
+    guardOf(allow(), { onRefused: refused }).admit(burst.socket, ID);
+    for (let i = 0; i < 40; i++) burst.send("keys", { v: PROTOCOL_VERSION, batch: [] });
+    await settle();
+    expect(burst.passed).toHaveLength(SOCKET_LIMITS.keys.max);
+    expect(refused).toHaveBeenCalledTimes(40 - SOCKET_LIMITS.keys.max);
+
+    refused.mockClear();
+    const cut = fakeSocket("sock_2");
+    guardOf(allow(), { onRefused: refused }).admit(cut.socket, ID);
+    for (let i = 0; i < 3; i++) cut.send("ping", oversized);
+    for (let i = 0; i < 10; i++) cut.send("keys", { v: PROTOCOL_VERSION, batch: [] });
+    expect(refused).toHaveBeenCalledTimes(13);
+
+    refused.mockClear();
+    const down = fakeSocket("sock_3");
+    guardOf(
+      vi.fn<Limiter["limit"]>(async () => {
+        throw new Error("redis down");
+      }),
+      { onRefused: refused },
+    ).admit(down.socket, ID);
+    for (let i = 0; i < 3; i++) down.send("keys", { v: PROTOCOL_VERSION, batch: [] });
+    await settle();
+    expect(refused).not.toHaveBeenCalled();
+  });
+
   it("once a socket is cut, its later messages never touch Redis or the size walk", async () => {
     const limit = allow();
     const { socket, passed, send } = fakeSocket();

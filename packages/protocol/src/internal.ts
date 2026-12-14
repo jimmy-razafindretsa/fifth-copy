@@ -40,8 +40,9 @@ export const INTERNAL_HEADERS = {
  * Optional correlation header (#1008, ADR 0028 `requestId`), in both directions. It is NOT one of
  * `INTERNAL_HEADERS` on purpose: it is not signed (`internalSignedString` is unchanged), never enters
  * the nonce store, and never decides whether a call is served. A receiver logs it as `requestId` only
- * when it matches `INTERNAL_REQUEST_ID`; a missing or malformed value is replaced by a fresh id of the
- * receiver's own and never written anywhere.
+ * once the call passed the signature, nonce and version checks and the value matches
+ * `INTERNAL_REQUEST_ID`; otherwise its line has a fresh id of the receiver's own and the value is never
+ * written anywhere.
  */
 export const INTERNAL_REQUEST_ID_HEADER = "x-fc-request-id";
 

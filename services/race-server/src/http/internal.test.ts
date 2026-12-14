@@ -90,9 +90,9 @@ function post(
 }
 
 /** `body` signed with a fresh nonce at the vector timestamp. */
-function postSigned(base: string, body: string, path?: string) {
+function postSigned(base: string, body: string, path?: string, requestId?: string) {
   const nonce = freshNonce();
-  return post(base, { body, nonce, signature: sign(body, nonce), path });
+  return post(base, { body, nonce, signature: sign(body, nonce), path, requestId });
 }
 
 async function expectError(res: Response, status: number, error: string) {
@@ -324,20 +324,53 @@ describe("request ids on internal calls (#1008 C4, C6)", () => {
     },
   );
 
-  it("C4: a refused call is refused as before, its warn line carrying the received id", async () => {
+  it("C4: a call refused by the signature, nonce or version checks logs a fresh id, never the received one", async () => {
+    const base = await start();
+    const internal = captureInternal();
+    const id = "refused_call-0001";
+    await expectError(
+      await post(base, { signature: "0".repeat(64), requestId: id }),
+      401,
+      "bad-signature",
+    );
+    await expectError(await post(base, { timestamp: "1", requestId: id }), 401, "stale-timestamp");
+    expect((await post(base, { requestId: id })).status).toBe(200);
+    await expectError(await post(base, { requestId: id }), 401, "replay");
+    await expectError(
+      await postSigned(base, JSON.stringify({ v: PROTOCOL_VERSION - 1 }), undefined, id),
+      426,
+      "version",
+    );
+    const lines = internal();
+    expect(lines.map((l) => l.outcome)).toEqual([
+      "bad-signature",
+      "stale-timestamp",
+      "ok",
+      "replay",
+      "version",
+    ]);
+    expect(lines.map((l) => l.requestId)).toEqual([FRESH, FRESH, id, FRESH, FRESH]);
+  });
+
+  it("C4: a verified call refused by its route's schema keeps the received id", async () => {
     const base = await start();
     const internal = captureInternal();
     await expectError(
-      await post(base, { signature: "0".repeat(64), requestId: "refused_call-0001" }),
-      401,
-      "bad-signature",
+      await postSigned(
+        base,
+        JSON.stringify({ v: PROTOCOL_VERSION }),
+        undefined,
+        "schema-refused-01",
+      ),
+      400,
+      "bad-body",
     );
     expect(internal()).toEqual([
       logLine("warn", "internal", {
         path: "/internal/rooms",
-        status: 401,
-        outcome: "bad-signature",
-        requestId: "refused_call-0001",
+        status: 400,
+        outcome: "bad-body",
+        requestId: "schema-refused-01",
       }),
     ]);
   });

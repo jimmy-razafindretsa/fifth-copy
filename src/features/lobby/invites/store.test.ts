@@ -153,4 +153,27 @@ describe("createInviteStore (real Redis)", () => {
     expect(await store.take(t)).toBe("unavailable");
     expect(warn).toHaveBeenCalledTimes(1);
   });
+
+  it("#1006 C5: the default warning is one logger line at warn, with its msg and cause", async () => {
+    const lines: unknown[] = [];
+    const spy = vi.spyOn(console, "warn").mockImplementation((line: unknown) => {
+      lines.push(JSON.parse(String(line)));
+    });
+    try {
+      const store = make({ url: undefined });
+      expect(await store.has(token())).toBe("unavailable");
+      expect(lines).toEqual([
+        {
+          level: "warn",
+          time: expect.any(String),
+          msg: "invite store unavailable, refusing",
+          service: "web",
+          release: null,
+          cause: "REDIS_URL not set",
+        },
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

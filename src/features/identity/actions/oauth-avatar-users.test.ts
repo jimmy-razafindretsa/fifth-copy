@@ -14,6 +14,8 @@ import { heuristicModerator } from "../avatars/moderation/heuristic";
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
+// The OAuth import's default warn writes through the logger, which reads the validated env (#1006).
+vi.mock("@/env", () => ({ env: { NODE_ENV: "test" } }));
 vi.mock("@/server/db", () => ({
   db: new Proxy({}, { get: (_t, key) => (state.db as Record<PropertyKey, unknown>)[key] }),
 }));

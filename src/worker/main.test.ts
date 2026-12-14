@@ -125,6 +125,16 @@ describe.skipIf(!testDatabaseUrl)("npm run dev:worker (needs TEST_DATABASE_URL)"
       child.kill("SIGTERM");
       expect(await exited).toBe(0);
       expect(out).toContain('"msg":"worker: stopped"');
+      // #1006 C1: every line of the worker process says service worker and carries a release.
+      const lines = out
+        .split("\n")
+        .filter((l) => l.startsWith("{"))
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) {
+        expect(line).toMatchObject({ service: "worker", release: null });
+        expect(line).toHaveProperty("time");
+      }
 
       const rows = await db.jobRun.findMany({
         where: { name: "heartbeat", startedAt: { gte: t0 } },

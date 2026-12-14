@@ -230,7 +230,7 @@ describe.skipIf(!testDatabaseUrl)(
     });
 
     it("an unexpected failure answers a bare 500 with no detail", async () => {
-      vi.spyOn(console, "error").mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const real = state.db;
       state.db = new Proxy(
         {},
@@ -246,9 +246,18 @@ describe.skipIf(!testDatabaseUrl)(
         const res = await signed(request());
         expect(res.status).toBe(500);
         expect(await res.text()).toBe("");
-        for (const call of vi.mocked(console.error).mock.calls) {
+        for (const call of errorSpy.mock.calls) {
           expect(JSON.stringify(call)).not.toContain("secret detail");
         }
+        // #1006 C5: one logger line at error, msg and path kept.
+        expect(errorSpy.mock.calls.map((c) => JSON.parse(String(c[0])) as unknown)).toEqual([
+          expect.objectContaining({
+            level: "error",
+            msg: "internal",
+            service: "web",
+            path: "/api/internal/races",
+          }),
+        ]);
       } finally {
         state.db = real;
         vi.restoreAllMocks();

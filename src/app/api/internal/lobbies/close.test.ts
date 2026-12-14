@@ -147,6 +147,45 @@ describe.skipIf(!testDatabaseUrl)(
       expect((await row()).status).toBe("WAITING");
     });
 
+    it("#1006 C5: an unexpected failure is a bare 500 and one logger line at error", async () => {
+      const lines: unknown[] = [];
+      const spy = vi.spyOn(console, "error").mockImplementation((line: unknown) => {
+        lines.push(JSON.parse(String(line)));
+      });
+      state.db = new Proxy(
+        {},
+        {
+          get: () =>
+            new Proxy(
+              {},
+              {
+                get: () => async () => {
+                  throw new Error("db exploded: secret detail");
+                },
+              },
+            ),
+        },
+      );
+      try {
+        const res = await signed(lobbyId, body());
+        expect(res.status).toBe(500);
+        expect(await res.text()).toBe("");
+        expect(lines).toEqual([
+          {
+            level: "error",
+            time: expect.any(String),
+            msg: "internal",
+            service: "web",
+            release: null,
+            path: "/api/internal/lobbies/:id/close",
+          },
+        ]);
+      } finally {
+        state.db = db;
+        spy.mockRestore();
+      }
+    });
+
     it("#716: an unavailable nonce store is a bare 503 and changes nothing", async () => {
       store.outage = true;
       const res = await signed(lobbyId, body());

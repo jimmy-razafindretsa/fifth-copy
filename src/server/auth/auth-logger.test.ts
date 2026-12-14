@@ -45,6 +45,8 @@ describe("Auth.js logger", () => {
       level: "info",
       time: expect.any(String),
       msg: "auth.rejected",
+      service: "web",
+      release: null,
       type: "CredentialsSignin",
       code: "credentials",
     });
@@ -79,7 +81,14 @@ describe("Auth.js logger", () => {
     authLogger.warn("debug-enabled");
     authLogger.debug("callback route error details", { body: { password: PASSWORD } });
     expect(lines.map((l) => JSON.parse(l) as unknown)).toEqual([
-      { level: "warn", time: expect.any(String), msg: "auth.warn", code: "debug-enabled" },
+      {
+        level: "warn",
+        time: expect.any(String),
+        msg: "auth.warn",
+        service: "web",
+        release: null,
+        code: "debug-enabled",
+      },
     ]);
   });
 });

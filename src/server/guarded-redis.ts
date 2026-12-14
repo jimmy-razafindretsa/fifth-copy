@@ -1,12 +1,12 @@
 import "server-only";
+import { logger, type LogFields } from "./logger";
 import { createRedisClient } from "./redis";
 
 /** What a guarded call answers when Redis is down, slow or unset. */
 export type Unavailable = "unavailable";
-type Warn = (msg: string, fields: Record<string, unknown>) => void;
+type Warn = (msg: string, fields: LogFields) => void;
 
-const defaultWarn: Warn = (msg, fields) =>
-  console.warn(JSON.stringify({ level: "warn", msg, ...fields }));
+const defaultWarn: Warn = (msg, fields) => logger.warn(msg, fields);
 
 /**
  * One lazy Redis client whose calls never throw (ADR 0008, the web's fail-closed stores, #999): each

@@ -99,3 +99,35 @@ runs notify the user who last edited the cron line in `uptime.yml`, so keep that
 
 **Confirm.** Actions, `uptime`, Run workflow on `main` (`workflow_dispatch`, or
 `gh workflow run uptime.yml --ref main`). The run goes green with an `OK` line.
+
+## Errors
+
+Each service writes an unhandled error as one JSON line on stderr: `level: "error"`, `msg: "error.report"`, a
+`source`, the `release` (the deployed commit, `RAILWAY_GIT_COMMIT_SHA`), `name`, `message` (at most 300 characters)
+and `stack` (at most 2000) (ADR 0028, #421, #1009). There is no error service: the lines live only in Railway's logs,
+for the plan's log retention (at most 30 days). A line never holds a header, cookie, query string, concrete path,
+name, code or token; a bug needs the opaque ids and a reproduction. A `ZodError` or `Prisma*Error` keeps its name and stack frames only
+(`message: "[omitted: may hold input]"`): its message would list the input.
+
+| `source` | Service | What it means |
+| --- | --- | --- |
+| `web` | `web` | The Next server caught an error in a render, a route handler, a server action or the proxy (`src/instrumentation.ts`). The line adds `routePath` (the route pattern, e.g. `/lobby/[code]/page`), `routeType` (`render`, `route`, `action`, `proxy`) and Next's `digest`, which the error page shows the user. The request was answered with an error; the process keeps running. `notFound()` and `redirect()` are not reported. |
+| `worker` | `worker` | An uncaught exception or unhandled rejection outside a job (`src/worker/crash.ts`). The process exits 1 and Railway restarts it. A failing job is not one: it is a `worker: job failed` line and a `FAILED` row in `JobRun`. |
+| `race-server` | `race-server` | An uncaught exception or unhandled rejection (`services/race-server/src/crash.ts`). The process exits 1, Railway restarts it, and the restart voids the races it was running (ADR 0008). |
+| `browser` | `web` | A player's browser sent an error through `POST /api/errors` (#1009); it carries `kind` and `screen` (first path segment) instead of a route. |
+
+**Filter in Railway** (dashboard: project, the service, Observability or the deployment's Logs):
+
+- All reports of one service: open that service's logs and search `@level:error "error.report"`.
+- One source: `@source:race-server` (or `web`, `worker`, `browser`); only `error.report` lines carry `source`, so this
+  also works if Railway shows the error's own `message` as the line's message.
+- One release: add `@release:<commit sha>` (the full sha of the deployment, shown on the Deployments tab), e.g.
+  `@source:web @release:0123abc...` to see whether a deploy brought a new error.
+- Same error across lines: compare `name` and the first line of `stack`; for `web`, `digest` matches the code the
+  user saw on the error page.
+- Several services at once: the project's Observability page (Logs) searches every service with the same filters.
+
+**Crash notifications (owner, by hand).** Railway can email when a deployment crashes. The owner switches it on in the
+Railway dashboard (account or workspace settings, Notifications, deployment crashed); CI holds no Railway token and
+cannot set it. A `worker` or `race-server` report is followed by such a crash and an automatic restart; a `web`
+report is not a crash.

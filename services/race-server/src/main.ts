@@ -2,15 +2,19 @@
  * Race server entry point: env, Redis, then the composition root (`app.ts`: GET /health,
  * POST /internal/rooms, Socket.IO rooms and their lifecycle). SIGTERM (Railway replacing the
  * deployment, ADR 0019) drains: live races finish, new rooms go to the next deployment, exit when no
- * room is left or at RACE_DRAIN_CAP_S (#704). SIGINT (a developer's Ctrl-C) closes at once.
+ * room is left or at RACE_DRAIN_CAP_S (#704). SIGINT (a developer's Ctrl-C) closes at once. An
+ * uncaught exception or unhandled rejection writes one `error.report` line and exits 1 (#421).
  */
 import { createRaceServer } from "./app";
 import { systemClock, systemScheduler } from "./clock";
 import { drainingTooShort, parseEnv } from "./env";
 import { createWebApi } from "./persist/web-api";
 import { createRedis } from "./redis/client";
+import { installCrashHandlers } from "./crash";
 import { configureLogger, logger } from "./logger";
 
+// First, so a failure while reading the env is reported too (with `release: null` until configured).
+installCrashHandlers(process, logger);
 const env = parseEnv();
 configureLogger({ release: env.RAILWAY_GIT_COMMIT_SHA ?? null, nodeEnv: env.NODE_ENV });
 if (drainingTooShort(env)) {

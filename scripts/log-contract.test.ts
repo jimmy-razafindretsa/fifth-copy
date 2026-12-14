@@ -7,6 +7,10 @@ vi.mock("@/env", () => ({ env: { NODE_ENV: "test" } }));
 
 import * as web from "../src/server/logger";
 import * as race from "../services/race-server/src/logger";
+import * as raceCrash from "../services/race-server/src/crash";
+import * as raceScrub from "../services/race-server/src/scrub";
+import * as webReport from "../src/lib/error-report";
+import * as serverReport from "../src/server/error-report";
 
 // Every forbidden name of ADR 0028, as the ADR spells it ("Forbidden fields").
 const ADR_NAMES = [
@@ -156,5 +160,67 @@ describe("C4 both loggers redact identically", () => {
     expect(race.redact({ cause: JWT }).cause).toBe("[redacted]");
     expect(race.redact({ m: "a\u2028b\u202e" }).m).toBe("a\\u2028b\\u202e");
     expect(race.redact({ m: "\u200b\u061c\ufeff\u007f" }).m).toBe("\\u200b\\u061c\\ufeff\\u007f");
+  });
+});
+
+// #421: the error.report fields and their text scrub are two copies too (src/lib/error-report.ts and
+// src/server/error-report.ts for web and worker, services/race-server/src/{scrub,crash}.ts).
+describe("#421 both containers build identical error.report fields", () => {
+  const TEXTS = [
+    "plain message",
+    "GET https://user:pw@fifth.example/api/x?code=ABCD#frag failed",
+    "at handler (/app/.next/server/chunks/12.js:4:17)",
+    "fetch /lobby/ABCD?x=1:10:2 and /watch/tok_123",
+    "wss://race.example/socket.io/?EIO=4&transport=websocket",
+    "student@example.org from 192.168.1.20 and 2001:db8::1",
+    "ws (http://race.example/race/r_1)",
+    "😀".repeat(400),
+  ];
+
+  it.each(TEXTS)("scrubText: %s", (s) => {
+    expect(raceScrub.scrubText(s)).toBe(webReport.scrubText(s));
+    for (const max of [1, 2, 299, 300, 801])
+      expect(raceScrub.cut(s, max)).toBe(webReport.cut(s, max));
+  });
+
+  const err = (name: string, message: string, stack?: string) => {
+    const e = new Error(message);
+    e.name = name;
+    e.stack = stack;
+    return e;
+  };
+  const THROWN: [string, unknown][] = [
+    [
+      "an Error",
+      err(
+        "TypeError",
+        "x of https://a.example/lobby/ABCD?k=1",
+        "TypeError: x\n    at f (/a.js:1:2)",
+      ),
+    ],
+    ["a long Error", err("E".repeat(500), "m".repeat(5000), "s".repeat(9000))],
+    ["an error-like object", { name: "AbortError", message: "aborted at 10.0.0.1" }],
+    [
+      "a Prisma validation error",
+      err(
+        "PrismaClientValidationError",
+        'args { username: "alice" }',
+        "PrismaClientValidationError: args\n    at q (/a.js:1:2)",
+      ),
+    ],
+    ["a zod error without a stack", err("ZodError", "[{ input: 1 }]")],
+    ["a string", "s".repeat(900)],
+    ["null", null],
+    ["undefined", undefined],
+    ["an object", { roomCode: "ABCD" }],
+    ["a number", 7],
+  ];
+
+  it.each(THROWN)("errorReportFields: %s", (_label, thrown) => {
+    const { source: webSource, ...fromWeb } = serverReport.errorReportFields(thrown, "worker");
+    const { source: raceSource, ...fromRace } = raceCrash.errorReportFields(thrown);
+    expect([webSource, raceSource]).toEqual(["worker", "race-server"]);
+    expect(fromRace).toEqual(fromWeb);
+    expect(raceCrash.ERROR_LIMITS).toEqual(serverReport.SERVER_ERROR_LIMITS);
   });
 });

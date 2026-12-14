@@ -36,7 +36,7 @@ export type ErrorReport = {
 export type ErrorEventLike = { error?: unknown; message?: string };
 
 /** `s` cut to `max` UTF-16 code units, without a lone high surrogate at the end. */
-function cut(s: string, max: number): string {
+export function cut(s: string, max: number): string {
   if (s.length <= max) return s;
   const head = s.slice(0, max);
   return /[\uD800-\uDBFF]$/.test(head) ? head.slice(0, -1) : head;
@@ -129,6 +129,26 @@ export function scrubText(s: string): string {
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Adds `segment` and its percent-decoded form to `secrets` (segments under 2 characters are skipped). */
+export function addPathSecret(secrets: Set<string>, segment: string): void {
+  if (segment.length < 2) return;
+  secrets.add(segment);
+  try {
+    secrets.add(decodeURIComponent(segment));
+  } catch {
+    // not percent-encoded text: the raw segment is enough
+  }
+}
+
+/** `s` with every one of `secrets` (path values) replaced by `[path]` whatever its case, then `scrubText`. */
+export function scrubSecrets(s: string, secrets: Iterable<string>): string {
+  let out = s;
+  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
+    out = out.replace(new RegExp(escapeRegExp(secret), "gi"), "[path]");
+  }
+  return scrubText(out);
+}
+
 /**
  * `s` without what the page's own path could leak: every path segment after the first (a room
  * code, a spectator or invite token) becomes `[path]` whatever its case, then `scrubText`.
@@ -136,20 +156,8 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function scrub(s: string, pathname: string): string {
   const path = pathname.split(/[?#]/, 1)[0] ?? "";
   const secrets = new Set<string>();
-  for (const segment of path.split("/").slice(2)) {
-    if (segment.length < 2) continue;
-    secrets.add(segment);
-    try {
-      secrets.add(decodeURIComponent(segment));
-    } catch {
-      // not percent-encoded text: the raw segment is enough
-    }
-  }
-  let out = s;
-  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
-    out = out.replace(new RegExp(escapeRegExp(secret), "gi"), "[path]");
-  }
-  return scrubText(out);
+  for (const segment of path.split("/").slice(2)) addPathSecret(secrets, segment);
+  return scrubSecrets(s, secrets);
 }
 
 function report(

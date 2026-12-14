@@ -80,6 +80,9 @@ Each logger also replaces with `[redacted]` the value of any field whose name ma
 - Code cards built on this ADR: #1006 (web and worker), #1007 (race server), #1008 (request ids), #421 (server errors), #1009 (browser errors), #422 (room metrics in logs).
 - Debugging is harder: no body, path or name in any line. A bug needs the opaque ids and a reproduction.
 
+## Amendments
+- 2026-12-14, #1009: the browser route's body is `kind`, `name`, `message`, `stack` and `screen` (the first path segment, `^/[a-z0-9-]{0,32}$`); it carries no `path` or `release`, the logger stamps the release. The route reads no Auth.js session and no user record: it reads the signed guest cookie only inside `requestSubject()` (ADR 0020) to pick its rate-limit bucket (`error-report`, 10 per 60 s), and neither the cookie nor the guest id reaches a log line. The rest of this ADR is unchanged.
+
 ## Alternatives considered
 - **`pino`** (the choice of superseded ADR 0012): fast, with built-in redaction paths and child loggers. Not chosen: a new runtime dependency (5a item 3) to replace about forty lines that already produce the same JSON line, and its redaction by path does not stop a nested body the flat-scalar rule already forbids.
 - **A hosted error tracker** (Sentry or similar, through its SDK): grouping, alerts and release tracking. Not chosen: a new runtime dependency, and a new recipient of minors' data (stack traces, URLs, browser details) outside Québec that the PIA and the parent letter would have to name.

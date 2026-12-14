@@ -105,13 +105,23 @@ export function isForbiddenField(name: string): boolean {
   return false;
 }
 
+/**
+ * DEL and C1 controls, the line and paragraph separators, the bidi controls and marks, the zero-width
+ * space and the BOM: JSON.stringify keeps them raw,
+ * and they break or reorder a line when the log is read. Written as `\\uXXXX` text instead.
+ */
+const UNSAFE_CHARS =
+  /[\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const escapeChar = (c: string) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
+
 /** Flat scalars only (ADR 0028): an object, array, `Error` or bigint that reaches here is redacted whole. */
 function cleanValue(value: unknown): LogScalar {
   if (value === null || value === undefined) return value;
   if (typeof value === "number" || typeof value === "boolean") return value;
   if (typeof value !== "string") return REDACTED;
   if (JWT_RE.test(value)) return REDACTED;
-  return value.length > MAX_STRING ? value.slice(0, MAX_STRING) : value;
+  const text = value.replace(UNSAFE_CHARS, escapeChar);
+  return text.length > MAX_STRING ? text.slice(0, MAX_STRING) : text;
 }
 
 /** Forbidden field names, JWT-shaped strings and non-scalar values become "[redacted]"; long strings are cut. */

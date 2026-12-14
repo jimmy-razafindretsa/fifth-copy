@@ -248,6 +248,31 @@ describe("C2 redaction table", () => {
     });
   });
 
+  it("C1 controls, line and paragraph separators and bidi controls are written escaped", () => {
+    const raw = "a\u0085b\u009fc\u2028d\u2029e\u202af\u202eg\u2066h\u2069i";
+    const cleaned = redact({ message: raw }).message;
+    expect(cleaned).toBe("a\\u0085b\\u009fc\\u2028d\\u2029e\\u202af\\u202eg\\u2066h\\u2069i");
+    const { log, lines } = captured();
+    log.error("error.report", { message: raw });
+    const serialised = JSON.stringify(lines[0]!.line);
+    expect(serialised).not.toMatch(/[\u0080-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/);
+    // ordinary text, including other non-ASCII letters, is untouched
+    expect(redact({ message: "caf\u00e9 \u00e0 l'\u00e9cole" }).message).toBe(
+      "caf\u00e9 \u00e0 l'\u00e9cole",
+    );
+  });
+
+  it("zero-width, direction marks, the BOM and DEL are written escaped too", () => {
+    const raw = "a\u200bb\u200ec\u200fd\u061ce\ufefff\u007fg";
+    expect(redact({ message: raw }).message).toBe(
+      "a\\u200bb\\u200ec\\u200fd\\u061ce\\ufefff\\u007fg",
+    );
+  });
+
+  it("an escaped string is still cut to 2000 characters", () => {
+    expect(redact({ stack: "\u2028".repeat(3000) }).stack).toHaveLength(2000);
+  });
+
   it("dotted names and versions are not mistaken for a JWT", () => {
     const { log, lines } = captured();
     log.info("auth.signin.failed", { event: "race.persist.retry", version: "1.20.3" });

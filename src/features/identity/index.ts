@@ -55,6 +55,8 @@ export { MergeGuestError } from "./merge/steps";
 // store per-user rows export `deletionSteps` from their deletion-steps.ts and register them from their
 // index; delete/coverage.test.ts fails when a model has none.
 export { deleteUser } from "./delete/delete-user";
+// The activity clock the guest purge reads (#86): identity write actions move it, at most once a day.
+export { touchLastSeen } from "./last-seen";
 export { deleteMyData } from "./actions/delete-my-data";
 export { getDeletionConfirmation } from "./queries/deletion-confirmation";
 export type { DeleteMyDataResult } from "./actions/delete-my-data-state";

@@ -6,6 +6,7 @@ import { signIn as authSignIn, verifyCredentials } from "@/server/auth";
 import { logger } from "@/server/logger";
 import { safeCallbackUrl } from "../auth/callback-url";
 import { throttledMessage, throttleSignIn } from "../auth/throttle";
+import { touchLastSeen } from "../last-seen";
 import { mergeGuestCookieInto } from "../merge/merge-on-sign-in";
 import { refreshPreferenceCookies } from "../preferences/cookies";
 import { parseSignIn } from "../schema";
@@ -57,6 +58,8 @@ export async function signIn(form: FormData): Promise<AuthFormState> {
     return { fieldErrors: {}, formError: errors.credentials };
   }
   await mergeGuestCookieInto(account.id);
+  // a sign-in is activity (#86, docs/privacy/retention.md)
+  await touchLastSeen(account.id);
   // the account's stored theme and locale win over this browser's cookies (#66 C3)
   await refreshPreferenceCookies(account.id);
   redirect(safeCallbackUrl(callbackUrl));

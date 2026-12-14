@@ -6,6 +6,7 @@ import { db } from "@/server/db";
 import { throttleAvatarUpload, throttledMessage } from "../auth/throttle";
 import { AvatarError, type AvatarErrorCode } from "../avatars/errors";
 import { MAX_AVATAR_BYTES, storeAvatar, type StoredAvatarStatus } from "../avatars/store-avatar";
+import { touchLastSeen } from "../last-seen";
 import { uploadAvatarInput } from "../schema";
 
 /** `status` PENDING: stored but hidden behind the default portrait until reviewed (ADR 0015). */
@@ -52,6 +53,8 @@ export async function uploadAvatar(formData: FormData): Promise<UploadAvatarResu
         });
       },
     });
+    // a settings change is activity for the guest purge (#86, docs/privacy/retention.md)
+    await touchLastSeen(viewer.id, { db });
     revalidatePath("/", "layout");
     return { ok: true, version, status };
   } catch (error) {

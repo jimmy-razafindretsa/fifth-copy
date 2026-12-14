@@ -3,6 +3,7 @@
 import { getViewer } from "@/server/auth";
 import { db } from "@/server/db";
 import { limit } from "@/server/limiter";
+import { touchLastSeen } from "../last-seen";
 import { outfitSchema } from "../schema";
 
 export type SaveClerkOutfitResult =
@@ -25,5 +26,7 @@ export async function saveClerkOutfit(input: unknown): Promise<SaveClerkOutfitRe
     return { saved: false, reason: "rate-limited" };
   }
   await db.user.update({ where: { id: viewer.id }, data: { outfit: parsed.data } });
+  // a settings change is activity for the guest purge (#86, docs/privacy/retention.md)
+  await touchLastSeen(viewer.id, { db });
   return { saved: true };
 }

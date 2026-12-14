@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getViewer } from "@/server/auth";
 import { db } from "@/server/db";
 import { throttledMessage, throttleGuestCreate } from "../auth/throttle";
+import { touchLastSeen } from "../last-seen";
 import { getPreferences } from "../queries/get-preferences";
 import { writePreferenceCookies } from "../preferences/cookies";
 import { preferencesPatch, type Preferences } from "../schema";
@@ -52,6 +53,8 @@ export async function updatePreferences(patch: unknown): Promise<UpdatePreferenc
     create: { userId: viewer.id, sound: false, ...data },
     update: data,
   });
+  // a settings change is activity for the guest purge (#86, docs/privacy/retention.md)
+  await touchLastSeen(viewer.id, { db });
   await writePreferenceCookies({ theme: parsed.data.theme, locale });
   revalidatePath("/", "layout");
   return { ok: true, preferences: await getPreferences(viewer) };

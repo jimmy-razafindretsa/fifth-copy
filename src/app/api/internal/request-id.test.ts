@@ -32,8 +32,12 @@ vi.mock("@/features/stats/server", () => ({
   awardAchievements: async () => undefined,
   recordPersonalBests: async () => undefined,
 }));
+const lobby = vi.hoisted(() => ({ fail: false }));
 vi.mock("@/features/lobby/server", () => ({
-  closeLobby: async () => ({ ok: true, changed: true }),
+  closeLobby: async () => {
+    if (lobby.fail) throw new Error("db down");
+    return { ok: true, changed: true };
+  },
   setLobbyHost: async () => ({ ok: true, changed: true }),
 }));
 
@@ -124,7 +128,13 @@ const routes: Route[] = [
 ];
 
 let lines: Record<string, unknown>[];
+// Refusal lines are throttled per outcome per second; each test starts in a later second.
+let clock = Date.parse("2027-01-01T00:00:00Z");
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  clock += 10_000;
+  vi.setSystemTime(clock);
+  lobby.fail = false;
   lines = [];
   for (const method of ["log", "debug", "info", "warn", "error"] as const) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
@@ -132,7 +142,10 @@ beforeEach(() => {
     });
   }
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function signedRequest(route: Route, requestId?: string, body: unknown = route.body) {
   const rawBody = JSON.stringify(body);
@@ -186,21 +199,36 @@ describe.each(routes)("POST $path (#1008 C4)", (route) => {
     },
   );
 
-  it("a refused call is served exactly as without the header, with the received id on its warn line", async () => {
-    const id = "refused_call-0001";
-    const res = await route.call(signedRequest(route, id, { v: PROTOCOL_VERSION - 1 }));
-    expect(res.status).toBe(426);
-    expect(await res.json()).toEqual({ v: PROTOCOL_VERSION, error: "version" });
-    expect(internalLines()).toEqual([
-      expect.objectContaining({
-        level: "warn",
-        requestId: id,
-        path: route.path,
-        status: 426,
-        outcome: "version",
-      }),
-    ]);
-  });
+  it.each([
+    ["version", { v: PROTOCOL_VERSION - 1 }, 426],
+    ["stale-timestamp", "unsigned", 401],
+  ])(
+    "a %s refusal is served as before; its warn line has a fresh id, never the received one",
+    async (outcome, body, status) => {
+      const id = "refused_call-0001";
+      const request =
+        body === "unsigned"
+          ? new Request(`http://web.test${route.url}`, {
+              method: "POST",
+              headers: { "content-type": "application/json", [INTERNAL_REQUEST_ID_HEADER]: id },
+              body: JSON.stringify(route.body),
+            })
+          : signedRequest(route, id, body);
+      const res = await route.call(request);
+      expect(res.status).toBe(status);
+      expect(await res.json()).toEqual({ v: PROTOCOL_VERSION, error: outcome });
+      expect(internalLines()).toEqual([
+        expect.objectContaining({
+          level: "warn",
+          requestId: expect.stringMatching(FRESH),
+          path: route.path,
+          status,
+          outcome,
+        }),
+      ]);
+      expect(JSON.stringify(lines)).not.toContain(id);
+    },
+  );
 
   it("two calls without a header log two different fresh ids", async () => {
     await route.call(signedRequest(route));
@@ -209,5 +237,63 @@ describe.each(routes)("POST $path (#1008 C4)", (route) => {
     expect(a).toMatch(FRESH);
     expect(b).toMatch(FRESH);
     expect(a).not.toBe(b);
+  });
+});
+
+describe("refusal lines are throttled (#1008)", () => {
+  const route = routes[2]!; // close: the simplest body
+  const unsigned = () =>
+    new Request(`http://web.test${route.url}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(route.body),
+    });
+
+  it("at most one refusal line per outcome per second, the next one counting the suppressed", async () => {
+    for (let i = 0; i < 5; i++) expect((await route.call(unsigned())).status).toBe(401);
+    expect(internalLines()).toHaveLength(1);
+    expect(internalLines()[0]).not.toHaveProperty("suppressed");
+    vi.setSystemTime(clock + 999);
+    await route.call(unsigned());
+    expect(internalLines()).toHaveLength(1);
+    vi.setSystemTime(clock + 1_000);
+    await route.call(unsigned());
+    expect(internalLines()).toEqual([
+      expect.objectContaining({ outcome: "stale-timestamp" }),
+      expect.objectContaining({ outcome: "stale-timestamp", suppressed: 5 }),
+    ]);
+  });
+
+  it("each outcome has its own budget", async () => {
+    await route.call(unsigned());
+    const nonce = "a".repeat(32);
+    const ts = String(Math.floor(Date.now() / 1000));
+    await route.call(
+      new Request(`http://web.test${route.url}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-fc-timestamp": ts,
+          "x-fc-nonce": nonce,
+          "x-fc-signature": "0".repeat(64),
+        },
+        body: JSON.stringify(route.body),
+      }),
+    );
+    expect(internalLines().map((l) => l.outcome)).toEqual(["stale-timestamp", "bad-signature"]);
+  });
+
+  it("served calls and 500s are never throttled", async () => {
+    for (let i = 0; i < 3; i++) await route.call(signedRequest(route));
+    lobby.fail = true;
+    for (let i = 0; i < 3; i++) expect((await route.call(signedRequest(route))).status).toBe(500);
+    expect(internalLines().map((l) => `${l.level} ${l.status}`)).toEqual([
+      "info 200",
+      "info 200",
+      "info 200",
+      "error 500",
+      "error 500",
+      "error 500",
+    ]);
   });
 });

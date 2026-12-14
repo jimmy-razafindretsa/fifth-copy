@@ -8,7 +8,7 @@ import { MAX_RESULTS_BODY_BYTES, persistRaceResults } from "@/features/results";
 import { awardAchievements, recordPersonalBests } from "@/features/stats/server";
 import { webNonceStore } from "@/server/internal-api/nonces";
 import { internalRoute } from "@/server/internal-api/route-log";
-import { internalRefusalResponse, requireInternal } from "@/server/internal-api/verify";
+import { internalRefusalResponse } from "@/server/internal-api/verify";
 
 const refuse = (status: number, error: InternalError["error"]) =>
   Response.json({ v: PROTOCOL_VERSION, error } satisfies InternalError, { status });
@@ -26,8 +26,8 @@ const refuse = (status: number, error: InternalError["error"]) =>
  */
 export const POST = internalRoute(
   "/api/internal/races/:id/results",
-  async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
-    const verified = await requireInternal(request, {
+  async (verify, request: Request, ctx: { params: Promise<{ id: string }> }) => {
+    const verified = await verify(request, {
       secret: env.RACE_TOKEN_SECRET,
       maxBodyBytes: MAX_RESULTS_BODY_BYTES,
       nonces: webNonceStore(),

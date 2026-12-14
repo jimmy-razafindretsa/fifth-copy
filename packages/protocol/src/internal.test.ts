@@ -6,6 +6,8 @@ import {
   INTERNAL_MAX_SKEW_S,
   INTERNAL_NONCE_HEX,
   INTERNAL_NONCE_TTL_S,
+  INTERNAL_REQUEST_ID,
+  INTERNAL_REQUEST_ID_HEADER,
   internalErrorSchema,
   internalSignedString,
   openRoomRequestSchema,
@@ -103,6 +105,29 @@ describe("internal API", () => {
       nonce: "x-fc-nonce",
     });
     expect(INTERNAL_MAX_SKEW_S).toBe(300);
+  });
+
+  it("#1008 C1: the request id header sits beside the signed headers, outside INTERNAL_HEADERS", () => {
+    expect(INTERNAL_REQUEST_ID_HEADER).toBe("x-fc-request-id");
+    expect(Object.values(INTERNAL_HEADERS)).not.toContain(INTERNAL_REQUEST_ID_HEADER);
+    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(22);
+  });
+
+  it.each([
+    ["32 lowercase hex (a fresh id)", "0123456789abcdef0123456789abcdef", true],
+    ["a uuid", "6f1c2a4e-8b9d-4c3e-9f0a-1b2c3d4e5f60", true],
+    ["8 characters", "abcd_EF9", true],
+    ["64 characters", "a".repeat(64), true],
+    ["7 characters", "a".repeat(7), false],
+    ["65 characters", "a".repeat(65), false],
+    ["empty", "", false],
+    ["a space", "abcd efgh", false],
+    ["a newline", `${"a".repeat(16)}\n`, false],
+    ["a quote", `${"a".repeat(16)}"`, false],
+    ["a dot", "abcd.efgh", false],
+    ["non-ascii", "abcdéfgh", false],
+  ])("#1008 C1 request id format: %s -> %s", (_, id, ok) => {
+    expect(INTERNAL_REQUEST_ID.test(id)).toBe(ok);
   });
 
   it("C1: protocol 7+ signs `${timestamp}.${nonce}.${rawBody}`", () => {

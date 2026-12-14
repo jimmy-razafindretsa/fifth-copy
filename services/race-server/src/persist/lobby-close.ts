@@ -6,6 +6,7 @@ import {
 } from "@fifth-copy/protocol";
 import { sendLobbyHost } from "./lobby-host";
 import { sendResults } from "./results";
+import type { SendContext } from "./outbox";
 import { WebApiStatusError, type WebApi } from "./web-api";
 
 /**
@@ -29,10 +30,10 @@ export const closeLobbyRequest = (lobbyId: string, closedAt: number): CloseLobby
  */
 export const sendLobbyClose =
   (webApi: Pick<WebApi, "closeLobby">) =>
-  async (entry: unknown): Promise<boolean> => {
+  async (entry: unknown, context?: SendContext): Promise<boolean> => {
     const request = closeLobbyRequestSchema.parse(entry);
     try {
-      const answer = await webApi.closeLobby(request);
+      const answer = await webApi.closeLobby(request, context);
       return answer.lobbyId === request.lobbyId;
     } catch (err) {
       if (err instanceof WebApiStatusError && err.status === 404) return true;
@@ -50,9 +51,9 @@ export const sendOutboxEntry = (
   const close = sendLobbyClose(webApi);
   const host = sendLobbyHost(webApi);
   const results = sendResults(webApi);
-  return (entry: unknown): Promise<boolean> => {
-    if (closeLobbyRequestSchema.safeParse(entry).success) return close(entry);
-    if (setLobbyHostRequestSchema.safeParse(entry).success) return host(entry);
-    return results(entry);
+  return (entry: unknown, context?: SendContext): Promise<boolean> => {
+    if (closeLobbyRequestSchema.safeParse(entry).success) return close(entry, context);
+    if (setLobbyHostRequestSchema.safeParse(entry).success) return host(entry, context);
+    return results(entry, context);
   };
 };

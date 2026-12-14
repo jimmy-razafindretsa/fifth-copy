@@ -272,6 +272,68 @@ describe("outbox (C2)", () => {
   });
 });
 
+describe("request ids through the outbox (#1008 C3)", () => {
+  it("every retry of one delivery sends the same id; the next delivery gets its own", async () => {
+    const clock = createFakeClock(1_767_225_600_000);
+    const scheduler = createFakeScheduler(clock);
+    const answers = [false, false, true, true];
+    const sent: { raceId: string; requestId: string }[] = [];
+    const outbox = createOutbox({
+      redis,
+      clock,
+      scheduler,
+      send: async (entry, { requestId }) => {
+        sent.push({ raceId: (entry as RaceResultsRequest).raceId, requestId });
+        return answers.shift() ?? false;
+      },
+    });
+    const [first] = results(1);
+    const [second] = results(1);
+    const id = `rid-${randomUUID()}`;
+    await outbox.enqueue(id, [first, second]);
+    await until(() => sent.length === 1, 2_000, "first send");
+    clock.advance(1_000);
+    await until(() => sent.length === 2, 2_000, "first retry");
+    clock.advance(2_000);
+    await until(() => sent.length === 4, 2_000, "second retry, then the next entry");
+    await settle();
+    outbox.close();
+
+    const [a, b, c, d] = sent;
+    expect([a, b, c].map((s) => s!.raceId)).toEqual([first!.raceId, first!.raceId, first!.raceId]);
+    expect(a!.requestId).toMatch(/^[0-9a-f]{32}$/);
+    expect([b!.requestId, c!.requestId]).toEqual([a!.requestId, a!.requestId]);
+    expect(d!.raceId).toBe(second!.raceId);
+    expect(d!.requestId).toMatch(/^[0-9a-f]{32}$/);
+    expect(d!.requestId).not.toBe(a!.requestId);
+    expect(await pendingIn(id)).toEqual({ length: 0, listed: false });
+  });
+
+  it("the senders hand the outbox's id to the web api", async () => {
+    const seen: (string | undefined)[] = [];
+    const web = fixtureWebApi({ now: () => 0 });
+    const send = sendOutboxEntry({
+      postResults: async (req, opts) => {
+        seen.push(opts?.requestId);
+        return web.api.postResults(req);
+      },
+      closeLobby: async (req, opts) => {
+        seen.push(opts?.requestId);
+        return { v: PROTOCOL_VERSION, lobbyId: req.lobbyId, changed: false };
+      },
+      setLobbyHost: async (req, opts) => {
+        seen.push(opts?.requestId);
+        return { v: PROTOCOL_VERSION, lobbyId: req.lobbyId, changed: true };
+      },
+    });
+    const [chunk] = results(1);
+    await send(closeLobbyRequest("lob_1", 5), { requestId: "close-id-0001" });
+    await send(chunk, { requestId: "results-id-0001" });
+    await send(setLobbyHostRequest("lob_1", "usr_a"), { requestId: "host-id-0001" });
+    expect(seen).toEqual(["close-id-0001", "results-id-0001", "host-id-0001"]);
+  });
+});
+
 describe("outbox across a restart (C3)", () => {
   let booted: Booted | undefined;
   afterEach(async () => {

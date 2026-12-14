@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_RACE_SETTINGS,
   INTERNAL_HEADERS,
   INTERNAL_NONCE_HEX,
+  INTERNAL_REQUEST_ID_HEADER,
   openRoomRequestSchema,
   PROTOCOL_VERSION,
   roomStatusRequestSchema,
@@ -14,9 +15,13 @@ import {
   type RoomStatusRequest,
   type RoomCode,
 } from "@fifth-copy/protocol";
+import { createLogger, type LogLevel } from "@/server/logger";
 import { createInternalApiClient } from "./client";
 import { signInternalBody } from "./sign";
 import { startRaceServerStub, unreachableUrl, type RaceServerStub } from "./stub-server";
+
+// The client's default logger reads the env per line; the #1008 tests inject a capturing one.
+vi.mock("@/env", () => ({ env: { NODE_ENV: "test" } }));
 
 const secret = "r".repeat(32);
 const request: OpenRoomRequest = {
@@ -319,5 +324,123 @@ describe("internal API client: sharedRoom (#65 C5)", () => {
     const elapsed = Date.now() - started;
     expect(elapsed).toBeGreaterThanOrEqual(250);
     expect(elapsed).toBeLessThan(1_500);
+  });
+});
+
+describe("internal API client: request ids (#1008 C2)", () => {
+  let stub: RaceServerStub;
+  const lookup: RoomStatusRequest = { v: PROTOCOL_VERSION, lobbyIds: ["lob_1"] };
+  const status = { v: PROTOCOL_VERSION, rooms: [] };
+
+  /** A logger whose lines land in `lines`, parsed. */
+  function capture() {
+    const lines: (Record<string, unknown> & { level: LogLevel })[] = [];
+    const log = createLogger({
+      service: () => "web",
+      release: () => null,
+      nodeEnv: () => "test",
+      sink: (_level, line) => void lines.push(JSON.parse(line)),
+    });
+    return { log, lines };
+  }
+
+  beforeAll(async () => {
+    stub = await startRaceServerStub();
+  });
+  beforeEach(() => {
+    stub.requests.length = 0;
+    stub.reply(() => ({ status: 200, body: status }));
+  });
+  afterAll(() => stub.close());
+
+  it("without a request being handled, each call sends a fresh 32-hex id and logs it as requestId", async () => {
+    const { log, lines } = capture();
+    const client = createInternalApiClient({ baseUrl: stub.url, secret, log });
+    await client.roomStatus(lookup);
+    await client.roomStatus(lookup);
+    const sent = stub.requests.map((r) => String(r.headers[INTERNAL_REQUEST_ID_HEADER]));
+    expect(sent[0]).toMatch(/^[0-9a-f]{32}$/);
+    expect(sent[1]).toMatch(/^[0-9a-f]{32}$/);
+    expect(sent[0]).not.toBe(sent[1]);
+    expect(lines).toEqual([
+      expect.objectContaining({
+        level: "info",
+        msg: "internal-api",
+        path: "/internal/rooms/status",
+        status: 200,
+        outcome: "ok",
+        requestId: sent[0],
+      }),
+      expect.objectContaining({ msg: "internal-api", requestId: sent[1] }),
+    ]);
+  });
+
+  it("with the id of the web request being handled, every call sends and logs that id", async () => {
+    const { log, lines } = capture();
+    const requestId = "0123456789abcdef0123456789abcdef";
+    const client = createInternalApiClient({ baseUrl: stub.url, secret, log, requestId });
+    await client.roomStatus(lookup);
+    await client.openRoom(request);
+    expect(stub.requests.map((r) => r.headers[INTERNAL_REQUEST_ID_HEADER])).toEqual([
+      requestId,
+      requestId,
+    ]);
+    expect(lines.map((l) => l.requestId)).toEqual([requestId, requestId]);
+  });
+
+  it("a malformed id of the request being handled is replaced by a fresh one, never sent or logged", async () => {
+    const { log, lines } = capture();
+    const bad = 'bad id\n{"level":"error"}';
+    const client = createInternalApiClient({ baseUrl: stub.url, secret, log, requestId: bad });
+    await client.roomStatus(lookup);
+    const sent = String(stub.requests[0]!.headers[INTERNAL_REQUEST_ID_HEADER]);
+    expect(sent).toMatch(/^[0-9a-f]{32}$/);
+    expect(lines[0]!.requestId).toBe(sent);
+    expect(JSON.stringify(lines)).not.toContain("bad id");
+  });
+
+  it("a failed call is a warn line with the same id; the header stays outside the signature", async () => {
+    const { log, lines } = capture();
+    stub.reply(() => ({ status: 503, body: {} }));
+    const client = createInternalApiClient({
+      baseUrl: stub.url,
+      secret,
+      log,
+      now: () => 1_767_225_600,
+    });
+    await expect(client.roomStatus(lookup)).resolves.toMatchObject({ ok: false });
+    const [sent] = stub.requests;
+    expect(lines).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        msg: "internal-api",
+        path: "/internal/rooms/status",
+        status: 503,
+        outcome: "failed",
+        requestId: sent!.headers[INTERNAL_REQUEST_ID_HEADER],
+      }),
+    ]);
+    expect(sent!.headers[INTERNAL_HEADERS.signature]).toBe(
+      signInternalBody({
+        timestamp: "1767225600",
+        nonce: String(sent!.headers[INTERNAL_HEADERS.nonce]),
+        rawBody: sent!.body,
+        secret,
+      }),
+    );
+  });
+
+  it("a refused connection logs status 0, outcome failed", async () => {
+    const { log, lines } = capture();
+    const client = createInternalApiClient({ baseUrl: await unreachableUrl(), secret, log });
+    await client.roomStatus(lookup);
+    expect(lines).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        status: 0,
+        outcome: "failed",
+        requestId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      }),
+    ]);
   });
 });

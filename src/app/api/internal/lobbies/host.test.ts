@@ -182,7 +182,11 @@ describe.skipIf(!testDatabaseUrl)(
             msg: "internal",
             service: "web",
             release: null,
+            // #1008: the line is the route's one `internal` line, with its request id.
+            requestId: expect.stringMatching(/^[0-9a-f]{32}$/),
             path: "/api/internal/lobbies/:id/host",
+            status: 500,
+            outcome: "failed",
           },
         ]);
       } finally {

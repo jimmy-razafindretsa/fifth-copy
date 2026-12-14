@@ -3,6 +3,7 @@ import {
   setLobbyHostRequestSchema,
   type SetLobbyHostRequest,
 } from "@fifth-copy/protocol";
+import type { SendContext } from "./outbox";
 import { WebApiStatusError, type WebApi } from "./web-api";
 
 /**
@@ -27,10 +28,10 @@ export const setLobbyHostRequest = (lobbyId: string, hostUserId: string): SetLob
  */
 export const sendLobbyHost =
   (webApi: Pick<WebApi, "setLobbyHost">) =>
-  async (entry: unknown): Promise<boolean> => {
+  async (entry: unknown, context?: SendContext): Promise<boolean> => {
     const request = setLobbyHostRequestSchema.parse(entry);
     try {
-      const answer = await webApi.setLobbyHost(request);
+      const answer = await webApi.setLobbyHost(request, context);
       return answer.lobbyId === request.lobbyId;
     } catch (err) {
       if (err instanceof WebApiStatusError && err.status === 404) return true;

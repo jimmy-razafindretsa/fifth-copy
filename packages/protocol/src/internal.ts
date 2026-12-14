@@ -36,6 +36,19 @@ export const INTERNAL_HEADERS = {
   nonce: "x-fc-nonce",
 } as const;
 
+/**
+ * Optional correlation header (#1008, ADR 0028 `requestId`), in both directions. It is NOT one of
+ * `INTERNAL_HEADERS` on purpose: it is not signed (`internalSignedString` is unchanged), never enters
+ * the nonce store, and never decides whether a call is served. A receiver logs it as `requestId` only
+ * once the call passed the signature, nonce and version checks and the value matches
+ * `INTERNAL_REQUEST_ID`; otherwise its line has a fresh id of the receiver's own and the value is never
+ * written anywhere.
+ */
+export const INTERNAL_REQUEST_ID_HEADER = "x-fc-request-id";
+
+/** A request id a receiver accepts: 8 to 64 characters of `[A-Za-z0-9_-]` (a fresh one is 32 hex). */
+export const INTERNAL_REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
 export const INTERNAL_MAX_SKEW_S = 300;
 
 /** A request nonce: 32 lowercase hex characters (16 random bytes). */
@@ -336,11 +349,11 @@ export const INTERNAL_HMAC_TEST_VECTOR = {
   timestamp: "1767225600",
   nonce: "5f2b9c0e8a4d4e1b9f3a7c6d2e1b0a98",
   body:
-    '{"v":21,"lobbyId":"lob_test","code":"KGB-4821","hostUserId":"usr_test","settings":' +
+    '{"v":22,"lobbyId":"lob_test","code":"KGB-4821","hostUserId":"usr_test","settings":' +
     '{"language":"en","textType":"sentences","wordCount":50,"accentEveryWord":false,' +
     '"difficulty":{"level":"normal"},"practiceLetters":[],"includeNumbers":false,' +
     '"includeSymbols":false,"includePunctuation":true,"timerS":null,"errorMode":"continue",' +
     '"backspace":true,"bonuses":true,"bots":[],"lobbyType":"private","hostWatches":false}}',
   /** HMAC-SHA256 hex over `${timestamp}.${nonce}.${body}`. */
-  signature: "1f8d4073e43dbe8c2ecaf49af28119704c57a7cc9194e852688951ddd8639b7d",
+  signature: "a1c83c94d50a223dc2a0eb0657b55843c24a41ba4c953fed96a99b0162dd6f74",
 } as const;

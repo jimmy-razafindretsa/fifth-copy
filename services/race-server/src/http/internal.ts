@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   INTERNAL_HEADERS,
+  INTERNAL_REQUEST_ID_HEADER,
   PROTOCOL_VERSION,
   openRoomRequestSchema,
   roomStatusRequestSchema,
@@ -19,6 +20,7 @@ import { ROOM_SEATS, type RoomRegistry } from "../rooms/registry";
 import { verifyInternalRequest } from "./hmac";
 import type { NonceStore } from "./nonces";
 import { logger } from "../logger";
+import { acceptRequestId, newRequestId } from "../request-id";
 
 /** Internal request bodies are tiny JSON objects; anything larger is refused before hashing. */
 export const MAX_INTERNAL_BODY_BYTES = 64 * 1024;
@@ -204,14 +206,19 @@ function send(
  * Dispatcher for `/internal/*`: returns false when no route matches. Order is fixed: raw body, then
  * timestamp, nonce format and signature, then the nonce claim (401 `replay` on reuse, #518; only a
  * correctly signed request may write to Redis, and a Redis error rejects to the router's 500, failing
- * closed), then JSON, then `v` (426), then the route's schema. Logs carry the path and outcome only,
- * never the secret, nonce, signature or body.
+ * closed), then JSON, then `v` (426), then the route's schema. Logs carry the path, status, outcome and
+ * `requestId` only (#1008: the received `x-fc-request-id` once the call passed the signature, nonce
+ * and version checks and the value matches `INTERNAL_REQUEST_ID`, else a fresh id; read for the log
+ * line alone, never signed, stored or used to refuse a call), never the secret, nonce, signature or
+ * body.
  */
 export function createInternalHandler(deps: Deps, routes = internalRoutes(deps)) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const path = (req.url ?? "").split("?")[0];
     const route = routes.find((r) => r.method === req.method && r.path === path);
     if (!route) return false;
+    // Until the call passed the signature, nonce and version checks, its line has an id of our own.
+    let log = logger.with({ requestId: newRequestId() });
 
     const reply = ({
       status,
@@ -225,7 +232,7 @@ export function createInternalHandler(deps: Deps, routes = internalRoutes(deps))
       const outcome = (body as { error?: string }).error ?? "ok";
       // A refused or failed call (4xx, 5xx) is a warn; the outcome names it, never the body.
       const level = status >= 400 ? "warn" : "info";
-      logger[level]("internal", { path, status, outcome });
+      log[level]("internal", { path, status, outcome });
       send(res, status, body, headers);
     };
 
@@ -255,6 +262,7 @@ export function createInternalHandler(deps: Deps, routes = internalRoutes(deps))
       return (reply(error(400, "bad-body")), true);
     if ((body as { v?: unknown }).v !== PROTOCOL_VERSION)
       return (reply(error(426, "version")), true);
+    log = logger.with({ requestId: acceptRequestId(header(req, INTERNAL_REQUEST_ID_HEADER)) });
     reply(await route.handle(body));
     return true;
   };

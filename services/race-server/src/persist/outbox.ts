@@ -2,6 +2,7 @@ import type { Redis } from "ioredis";
 import type { Clock, Scheduler, TimerHandle } from "../clock";
 import { OUTBOX_TTL_S, OUTBOXES_KEY, outboxKey } from "../rooms/keys";
 import { logger } from "../logger";
+import { newRequestId } from "../request-id";
 
 /** First retry delay; doubled per failure up to `OUTBOX_MAX_DELAY_MS`. */
 export const OUTBOX_FIRST_DELAY_MS = 1_000;
@@ -37,11 +38,20 @@ type Pending = {
   timer?: TimerHandle;
   /** The run in flight while `running` (`flush` waits for it). */
   job?: Promise<void>;
+  /**
+   * The request id of the entry at the head of the list (#1008): every retry of that delivery sends
+   * it; the next entry gets a fresh one. Process memory only: a delivery resumed after a restart gets
+   * a new id (the entries' stored form is unchanged).
+   */
+  head?: { raw: string; requestId: string };
 };
+
+/** What `send` receives beside the entry: the delivery's request id, the same on every retry. */
+export type SendContext = { requestId: string };
 
 /**
  * The durable send queue of ADR 0008 ("Write path at race end"): generic over its entries, which
- * `send` receives parsed from JSON and acknowledges with `true` (any other outcome, a rejection
+ * `send` receives parsed from JSON, with the delivery's request id (#1008), and acknowledges with `true` (any other outcome, a rejection
  * included, is a failure). One id's entries go out one at a time, oldest first; an acknowledged
  * entry leaves the list (`LREM`), a failure retries the id after `retryDelayMs` on the injected
  * scheduler, for up to `OUTBOX_TTL_S` on the clock (then the id is dropped, logged). The keys
@@ -56,7 +66,7 @@ export function createOutbox({
   redis: Redis;
   clock: Clock;
   scheduler: Scheduler;
-  send: (entry: unknown) => Promise<boolean>;
+  send: (entry: unknown, context: SendContext) => Promise<boolean>;
 }): Outbox {
   const pending = new Map<string, Pending>();
   /** Each id's last `enqueue` write, settled either way (`flush` waits for it). */
@@ -104,9 +114,11 @@ export function createOutbox({
         await redis.lrem(key, 1, raw);
         continue;
       }
-      const ok = await send(entry).catch(() => false);
+      if (p.head?.raw !== raw) p.head = { raw, requestId: newRequestId() };
+      const ok = await send(entry, { requestId: p.head.requestId }).catch(() => false);
       if (!ok) return false;
       await redis.lrem(key, 1, raw);
+      p.head = undefined;
       p.attempt = 0;
     }
   }

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_RACE_SETTINGS,
   INTERNAL_HEADERS,
+  INTERNAL_REQUEST_ID_HEADER,
   PROTOCOL_VERSION,
   type CloseLobbyRequest,
   type RaceResultsRequest,
@@ -271,6 +272,115 @@ describe("createWebApi.postResults (#189)", () => {
     const refused = setup((async () =>
       json(400, { error: "bad-body" })) as unknown as typeof fetch);
     await expect(refused.api.postResults(results)).rejects.toThrow(/status 400/);
+  });
+});
+
+describe("request ids on calls to the web (#1008 C3, C6)", () => {
+  const close: CloseLobbyRequest = { v: PROTOCOL_VERSION, lobbyId: "lob_1", closedAt: 5 };
+  const closed = { v: PROTOCOL_VERSION, lobbyId: "lob_1", changed: true };
+  const sentId = (fetchImpl: ReturnType<typeof vi.fn>, call = 0) =>
+    (
+      (fetchImpl.mock.calls[call] as unknown as [URL, RequestInit])[1].headers as Record<
+        string,
+        string
+      >
+    )[INTERNAL_REQUEST_ID_HEADER];
+
+  it("C3: without an id each call sends a fresh 32-hex id, and its web-api line carries it", async () => {
+    const logs = captureLogs();
+    const fetchImpl = vi.fn(async () => json(200, closed));
+    const { api } = setup(fetchImpl as unknown as typeof fetch);
+    await api.closeLobby(close);
+    await api.closeLobby(close);
+    const [a, b] = [sentId(fetchImpl, 0), sentId(fetchImpl, 1)];
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    expect(b).toMatch(/^[0-9a-f]{32}$/);
+    expect(a).not.toBe(b);
+    expect(logs.byMsg("web-api").map((l) => l.requestId)).toEqual([a, b]);
+  });
+
+  it("C3: a given id is sent and logged, on success and on failure; it stays outside the signature", async () => {
+    const logs = captureLogs();
+    const requestId = "0123456789abcdef0123456789abcdef";
+    const ok = vi.fn(async () => json(200, answer));
+    const { api, clock } = setup(ok as unknown as typeof fetch);
+    await api.startRace(request, { requestId });
+    const init = (ok.mock.calls[0] as unknown as [URL, RequestInit])[1];
+    const headers = init.headers as Record<string, string>;
+    expect(headers[INTERNAL_REQUEST_ID_HEADER]).toBe(requestId);
+    expect(
+      verifyInternalRequest({
+        secret: SECRET,
+        timestamp: headers[INTERNAL_HEADERS.timestamp],
+        nonce: headers[INTERNAL_HEADERS.nonce],
+        signature: headers[INTERNAL_HEADERS.signature],
+        rawBody: init.body as string,
+        nowMs: clock.now(),
+      }),
+    ).toEqual({ ok: true });
+
+    const down = setup((async () => json(503, {})) as unknown as typeof fetch);
+    await expect(down.api.closeLobby(close, { requestId })).rejects.toThrow(/status 503/);
+    expect(logs.byMsg("web-api")).toEqual([
+      expect.objectContaining({ level: "info", outcome: "ok", requestId }),
+      expect.objectContaining({ level: "warn", status: 503, outcome: "failed", requestId }),
+    ]);
+  });
+
+  it("C3: a malformed id is replaced by a fresh one, never sent or logged", async () => {
+    const logs = captureLogs();
+    const fetchImpl = vi.fn(async () => json(200, closed));
+    const { api } = setup(fetchImpl as unknown as typeof fetch);
+    await api.closeLobby(close, { requestId: 'bad id","level":"error' });
+    expect(sentId(fetchImpl)).toMatch(/^[0-9a-f]{32}$/);
+    expect(logs.byMsg("web-api")[0]!.requestId).toBe(sentId(fetchImpl));
+    expect(JSON.stringify(logs.lines)).not.toContain("bad id");
+  });
+
+  it("C6: over real HTTP, one results delivery: the web stub receives the id the race server logs", async () => {
+    const logs = captureLogs();
+    const received: (string | string[] | undefined)[] = [];
+    const server = createServer((req, res) => {
+      received.push(req.headers[INTERNAL_REQUEST_ID_HEADER]);
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ v: PROTOCOL_VERSION, raceId: RACE_ID, persisted: [1] }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const clock = createFakeClock(1_767_225_600_000);
+      const api = createWebApi({
+        baseUrl: `http://127.0.0.1:${port}`,
+        secret: SECRET,
+        clock,
+        scheduler: createFakeScheduler(clock),
+      });
+      const chunk: RaceResultsRequest = {
+        v: PROTOCOL_VERSION,
+        raceId: RACE_ID,
+        endedAt: 1_767_225_660_000,
+        reason: "timer",
+        lobbySize: 1,
+        results: [],
+      };
+      // The ack is all this test reads: the chunk is not parsed by the stub.
+      await api.postResults(chunk);
+      const [line] = logs.byMsg("web-api");
+      expect(received).toHaveLength(1);
+      expect(received[0]).toMatch(/^[0-9a-f]{32}$/);
+      expect(line).toMatchObject({
+        path: `/api/internal/races/${RACE_ID}/results`,
+        status: 200,
+        outcome: "ok",
+        requestId: received[0],
+      });
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 

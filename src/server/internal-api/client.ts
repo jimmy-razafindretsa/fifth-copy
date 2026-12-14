@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  INTERNAL_REQUEST_ID_HEADER,
   openRoomResponseSchema,
   roomStatusResponseSchema,
   roomTypeResponseSchema,
@@ -13,6 +14,8 @@ import {
   type SharedRoomRequest,
   type SharedRoomResponse,
 } from "@fifth-copy/protocol";
+import { logger, type Logger } from "@/server/logger";
+import { acceptRequestId, newRequestId } from "./request-id";
 import { internalHeaders } from "./sign";
 
 export const INTERNAL_TIMEOUT_MS = 2_000;
@@ -43,6 +46,13 @@ type ClientOptions = {
   timeoutMs?: number;
   /** Unix seconds, injected for tests. */
   now?: () => number;
+  /**
+   * The id of the web request being handled (#1008), sent on every call of this client; a malformed
+   * one is replaced. Without one, each call gets a fresh id.
+   */
+  requestId?: string;
+  /** Where the `internal-api` line of each call goes; the web logger unless a test injects one. */
+  log?: Logger;
 };
 
 // Web -> race server signed internal API (ADR 0006 point 6). Extension point: `patchSettings`
@@ -53,7 +63,10 @@ export function createInternalApiClient({
   fetchImpl = fetch,
   timeoutMs = INTERNAL_TIMEOUT_MS,
   now = () => Math.floor(Date.now() / 1000),
+  requestId,
+  log = logger,
 }: ClientOptions): InternalApiClient {
+  const handled = requestId === undefined ? undefined : acceptRequestId(requestId);
   async function post<T>(
     path: string,
     body: unknown,
@@ -61,20 +74,33 @@ export function createInternalApiClient({
   ): Promise<InternalCallResult<T>> {
     // Serialised once: these exact bytes are signed and sent.
     const rawBody = JSON.stringify(body);
+    // Correlation only (#1008): the header is sent beside the signed ones, never signed itself.
+    const id = handled ?? newRequestId();
+    let status = 0;
     try {
       const response = await fetchImpl(new URL(path, baseUrl), {
         method: "POST",
         headers: {
           "content-type": "application/json",
           ...internalHeaders({ rawBody, secret, now: now() }),
+          [INTERNAL_REQUEST_ID_HEADER]: id,
         },
         body: rawBody,
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (response.status !== 200) return { ok: false, error: "race-server-unavailable" };
-      return { ok: true, data: parse(await response.json()) };
+      status = response.status;
+      if (status !== 200) return failed();
+      const data = parse(await response.json());
+      log.with({ requestId: id }).info("internal-api", { path, status, outcome: "ok" });
+      return { ok: true, data };
     } catch {
       // Refused, timed out, or a 200 whose body is not the declared response.
+      return failed();
+    }
+
+    function failed(): InternalCallResult<T> {
+      // The path, status and outcome only, never a body or a header (ADR 0028).
+      log.with({ requestId: id }).warn("internal-api", { path, status, outcome: "failed" });
       return { ok: false, error: "race-server-unavailable" };
     }
   }

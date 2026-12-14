@@ -106,6 +106,8 @@ const CASES: Case[] = [
   ["2000-character cut", { stack: "s".repeat(5000), exact: "e".repeat(2000), short: "ok" }],
   ["JWT alone", { cause: JWT }],
   ["JWT inside a string", { message: `bad token ${JWT} here` }],
+  ["line, C1 and bidi controls", { message: "a\u0085b\u2028c\u2029d\u202ee\u2066f\u009fg" }],
+  ["controls past the cut", { stack: "\u2028".repeat(3000) }],
   ["dotted names are not a JWT", { event: "race.persist.retry", version: "1.20.3" }],
   ["scalars", { n: 1, b: true, z: null, u: undefined, neg: -0.5 }],
   ["non-scalars", { obj: { a: 1 }, arr: [1], big: BigInt(1) }],
@@ -151,5 +153,6 @@ describe("C4 both loggers redact identically", () => {
     for (const name of KEPT) expect(race.redact({ [name]: "v" })[name], name).toBe("v");
     expect(race.redact({ stack: "s".repeat(5000) }).stack).toHaveLength(2000);
     expect(race.redact({ cause: JWT }).cause).toBe("[redacted]");
+    expect(race.redact({ m: "a\u2028b\u202e" }).m).toBe("a\\u2028b\\u202e");
   });
 });

@@ -166,12 +166,13 @@ describe("createWebLimit (C3, real Redis)", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("defines the lobby rules (#699), the clerk outfit rule (#687), the lobby type rule (#114), the password reset rules (#788, #789), the recovery redeem rules (#46), the quick race rule (#128), the guest creation rule (#840), the delete-my-data rule (#81) and the rules #90, #120 and #121 will wire", () => {
+  it("defines the lobby rules (#699), the clerk outfit rule (#687), the lobby type rule (#114), the password reset rules (#788, #789), the recovery redeem rules (#46), the quick race rule (#128), the guest creation rule (#840), the delete-my-data rule (#81), the error report rule (#1009) and the rules #90, #120 and #121 will wire", () => {
     expect(Object.keys(LIMITS).sort()).toEqual([
       "avatar-upload",
       "avatar-view",
       "clerk-outfit",
       "delete-my-data",
+      "error-report",
       "guest-create",
       "invite",
       "invite-redeem",
@@ -195,6 +196,7 @@ describe("createWebLimit (C3, real Redis)", () => {
     ]);
     expect(LIMITS["spectator-link"]).toEqual({ max: 20, windowMs: 60_000 });
     expect(LIMITS.watch).toEqual({ max: 120, windowMs: 60_000 });
+    expect(LIMITS["error-report"]).toEqual({ max: 10, windowMs: 60_000 });
     expect(LIMITS["join-by-code"]).toEqual({ max: 120, windowMs: 60_000 });
     expect(LIMITS["mint-race-token"]).toEqual({ max: 10, windowMs: 60_000 });
     expect(LIMITS["mint-race-token-new-guest"]).toEqual({ max: 120, windowMs: 60_000 });

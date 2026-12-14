@@ -19,6 +19,8 @@ import {
 } from "./import-oauth-avatar";
 import { MAX_AVATAR_BYTES } from "./store-avatar";
 
+vi.mock("@/env", () => ({ env: { NODE_ENV: "test" } }));
+
 // Network is never real here: every test injects a fake `fetch` returning WHATWG Responses.
 const GITHUB = "https://avatars.githubusercontent.com/u/123?v=4";
 const DISCORD = "https://cdn.discordapp.com/avatars/42/abc.png";
@@ -357,6 +359,30 @@ describe("importOauthAvatar", () => {
       expect(await result).toEqual({ imported: false, reason: "timeout" });
       expect(row.avatarKey).toBeNull();
       expect(warn).toHaveBeenCalledWith(OAUTH_AVATAR_WARNING, { reason: "timeout" });
+    });
+
+    it("#1006 C5: without an injected warn, the warning is one logger line at warn", async () => {
+      users.hasAvatar.mockRejectedValue(new Error(`db down for ${USER}`));
+      const lines: unknown[] = [];
+      const spy = vi.spyOn(console, "warn").mockImplementation((line: unknown) => {
+        lines.push(JSON.parse(String(line)));
+      });
+      try {
+        const result = await run(GITHUB, vi.fn(), { warn: undefined });
+        expect(result).toEqual({ imported: false, reason: "error" });
+        expect(lines).toEqual([
+          {
+            level: "warn",
+            time: expect.any(String),
+            msg: OAUTH_AVATAR_WARNING,
+            service: "web",
+            release: null,
+            reason: "error",
+          },
+        ]);
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("an unexpected error (database down) still resolves", async () => {

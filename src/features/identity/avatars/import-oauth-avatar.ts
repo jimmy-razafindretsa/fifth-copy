@@ -1,3 +1,4 @@
+import { logger } from "@/server/logger";
 import { AvatarError } from "./errors";
 import {
   ProviderImageError,
@@ -38,7 +39,7 @@ export type ImportOauthAvatarDeps = {
   now?: () => number;
 };
 
-const defaultWarn: OauthAvatarWarn = (event, payload) => console.warn(event, payload);
+const defaultWarn: OauthAvatarWarn = (event, payload) => logger.warn(event, payload);
 
 class RaceLost extends Error {}
 

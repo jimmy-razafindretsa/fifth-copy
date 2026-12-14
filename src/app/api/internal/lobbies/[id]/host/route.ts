@@ -7,6 +7,7 @@ import {
 import { env } from "@/env";
 import { setLobbyHost } from "@/features/lobby/server";
 import { webNonceStore } from "@/server/internal-api/nonces";
+import { logger } from "@/server/logger";
 import { internalRefusalResponse, requireInternal } from "@/server/internal-api/verify";
 
 const refuse = (status: number, error: InternalError["error"]) =>
@@ -49,9 +50,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       changed: result.changed,
     } satisfies SetLobbyHostResponse);
   } catch {
-    console.error(
-      JSON.stringify({ level: "error", msg: "internal", path: "/api/internal/lobbies/:id/host" }),
-    );
+    logger.error("internal", { path: "/api/internal/lobbies/:id/host" });
     return new Response(null, { status: 500 });
   }
 }

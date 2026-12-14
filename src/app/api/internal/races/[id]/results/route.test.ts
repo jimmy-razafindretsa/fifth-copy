@@ -370,6 +370,17 @@ describe.skipIf(!testDatabaseUrl)(
       for (const call of vi.mocked(console.error).mock.calls) {
         expect(JSON.stringify(call)).not.toContain("secret detail");
       }
+      // #1006 C5: one logger line at error, msg and path kept.
+      expect(
+        vi.mocked(console.error).mock.calls.map((c) => JSON.parse(String(c[0])) as unknown),
+      ).toEqual([
+        expect.objectContaining({
+          level: "error",
+          msg: "internal",
+          service: "web",
+          path: "/api/internal/races/:id/results",
+        }),
+      ]);
       state.db = db;
       const rows = await rowsOf(raceId);
       expect(rows.results).toHaveLength(0);

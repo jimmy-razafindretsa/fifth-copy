@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/env";
+import { logger, type LogFields } from "@/server/logger";
 import { createRedisClient } from "@/server/redis";
 import { INVITE_TOKEN_RE } from "../invite-token";
 
@@ -22,10 +23,9 @@ export type InviteStore = {
   /** `GETDEL`: the lobby id once, then `null` (never issued, used or expired). */
   take(token: string): Promise<string | null | Unavailable>;
 };
-type Warn = (msg: string, fields: Record<string, unknown>) => void;
+type Warn = (msg: string, fields: LogFields) => void;
 
-const defaultWarn: Warn = (msg, fields) =>
-  console.warn(JSON.stringify({ level: "warn", msg, ...fields }));
+const defaultWarn: Warn = (msg, fields) => logger.warn(msg, fields);
 
 /** The web's own key family (ADR 0008: one owner per family). Refuses a malformed token. */
 export function inviteKey(token: string): string {

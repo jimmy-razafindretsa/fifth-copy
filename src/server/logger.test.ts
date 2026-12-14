@@ -15,8 +15,12 @@ import {
   MAX_STRING,
   redact,
   setLogService,
+  type LogFields,
   type LogLevel,
 } from "./logger";
+import { encode } from "next-auth/jwt";
+import { PROTOCOL_VERSION, type RaceTokenClaims } from "@fifth-copy/protocol";
+import { signRaceToken } from "./race-token";
 
 type Line = Record<string, unknown>;
 
@@ -185,6 +189,12 @@ describe("C2 redaction table", () => {
     "providerAccountId",
     "avatarBytes",
     "invite.roomCode",
+    "usernameNormalized",
+    "roomCodeInput",
+    "ipAddr",
+    "ipv6",
+    "x-forwarded-for",
+    "remoteAddress",
   ])("a field named %s matches", (name) => {
     expect(isForbiddenField(name)).toBe(true);
   });
@@ -245,6 +255,43 @@ describe("C2 redaction table", () => {
       msg: "auth.signin.failed",
       event: "race.persist.retry",
       version: "1.20.3",
+    });
+  });
+
+  it("real race and session tokens are redacted under any field name", async () => {
+    const secret = "s".repeat(32);
+    const claims: RaceTokenClaims = {
+      v: PROTOCOL_VERSION,
+      sub: "u1",
+      name: "Typist",
+      lobby: "l1",
+      role: "player",
+      avatar: null,
+    };
+    const race = await signRaceToken(claims, { secret });
+    // Auth.js session cookie: a JWE (`dir`), whose second segment is empty.
+    const session = await encode({ token: { sub: "u1" }, secret, salt: "authjs.session-token" });
+    const { log, lines } = captured();
+    log.info("m", { a: race, b: session });
+    expect(lines[0]!.line).toMatchObject({ a: "[redacted]", b: "[redacted]" });
+  });
+
+  it("an object, array or Error that slips past the type is redacted whole", () => {
+    const { log, lines } = captured();
+    const error = Object.assign(new Error("boom"), { password: "p" });
+    log.warn("m", {
+      obj: { password: "p", roomCode: "ABC-1234" },
+      arr: [{ ip: "1.2.3.4" }],
+      error,
+      big: BigInt(1),
+      kept: "k",
+    } as unknown as LogFields);
+    expect(lines[0]!.line).toMatchObject({
+      obj: "[redacted]",
+      arr: "[redacted]",
+      error: "[redacted]",
+      big: "[redacted]",
+      kept: "k",
     });
   });
 

@@ -34,30 +34,44 @@ export const FORBIDDEN_STEMS = [
   "signature",
   "nonce",
 ] as const;
-// Names match only as the whole trailing word run of a field name split on camelCase, `_`, `-` and
-// `.` (`clientIp`, `typedText`, `user_name`), never inside a word (`zip`, `context`) nor as a
+// Names are compared with a field name split into words on camelCase, `_`, `-` and `.`.
+// Generic words (`ip`, `body`, `query`, `text`, `keystroke`) match only as the whole trailing word
+// run (`clientIp`, `typedText`, `requestBody`), never inside a word (`zip`, `context`) nor as a
 // qualifier of another noun (`textId`, `bodyBytes`, `keystrokeCount`): the last words say what the value is.
-export const FORBIDDEN_NAMES = [
+export const FORBIDDEN_TRAILING_NAMES = [
+  "ip",
+  "body",
+  "query",
+  "text",
+  "keystroke",
+  "keystrokes",
+] as const;
+// Specific names match as a whole word run anywhere in the name, so a qualifier after them does not
+// hide the value (`usernameNormalized`, `roomCodeInput`, `ipAddrList`).
+export const FORBIDDEN_WORD_NAMES = [
   "username",
   "typistName",
   "recoveryCode",
   "resetCode",
   "roomCode",
   "fileKey",
-  "ip",
   "ipAddress",
+  "ipAddr",
+  "ipv4",
+  "ipv6",
+  "forwardedFor",
+  "remoteAddr",
+  "remoteAddress",
   "userAgent",
-  "body",
-  "query",
-  "text",
-  "keystroke",
-  "keystrokes",
   "providerAccountId",
   "avatarBytes",
 ] as const;
+export const FORBIDDEN_NAMES = [...FORBIDDEN_WORD_NAMES, ...FORBIDDEN_TRAILING_NAMES] as const;
 
 const STEM_RE = new RegExp(FORBIDDEN_STEMS.join("|"), "i");
-const NAMES = new Set<string>(FORBIDDEN_NAMES.map((n) => n.toLowerCase()));
+const lower = (names: readonly string[]) => new Set(names.map((n) => n.toLowerCase()));
+const TRAILING = lower(FORBIDDEN_TRAILING_NAMES);
+const ANYWHERE = lower(FORBIDDEN_WORD_NAMES);
 
 /** Strings are cut to this length (ADR 0028: a stack at most 2000 characters). */
 export const MAX_STRING = 2000;
@@ -82,17 +96,25 @@ function words(name: string): string[] {
 export function isForbiddenField(name: string): boolean {
   if (STEM_RE.test(name)) return true;
   const w = words(name);
-  for (let i = 0; i < w.length; i++) if (NAMES.has(w.slice(i).join(""))) return true;
+  for (let i = 0; i < w.length; i++) {
+    for (let j = i + 1; j <= w.length; j++) {
+      const run = w.slice(i, j).join("");
+      if (ANYWHERE.has(run) || (j === w.length && TRAILING.has(run))) return true;
+    }
+  }
   return false;
 }
 
-function cleanValue(value: LogFields[string]): LogFields[string] {
-  if (typeof value !== "string") return value;
+/** Flat scalars only (ADR 0028): an object, array, `Error` or bigint that slips past the type is redacted whole. */
+function cleanValue(value: unknown): LogFields[string] {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value !== "string") return REDACTED;
   if (JWT_RE.test(value)) return REDACTED;
   return value.length > MAX_STRING ? value.slice(0, MAX_STRING) : value;
 }
 
-/** Forbidden field names and JWT-shaped values become "[redacted]"; long strings are cut. */
+/** Forbidden field names, JWT-shaped strings and non-scalar values become "[redacted]"; long strings are cut. */
 export function redact(fields: LogFields): LogFields {
   return Object.fromEntries(
     Object.entries(fields).map(([key, value]) => [

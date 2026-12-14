@@ -25,9 +25,11 @@ import { confirmationWord, type DeleteMyDataResult } from "./delete-my-data-stat
  * username); anything else deletes nothing. On success the session cookie, `fc_guest`, `theme` and
  * `locale` are cleared and the viewer lands on `/?deleted=1`, the final bilingual notice.
  *
- * Presence needs no action (ADR 0008): the web app has no Redis client, and the race server's live keys
- * (rooms, presence, seats) all carry a TTL and expire on their own; nothing durable lives only in Redis.
- * A race token already minted for this user stops at its short expiry, and its results find no user.
+ * Presence and other live keys need no action (ADR 0008): nothing durable lives in Redis, and every key
+ * that can carry this user's id expires on its own TTL: the race server's rooms, seats and presence, and
+ * the web app's short-lived keys (rate-limit buckets, ADR 0020; the recovery-code reveal; code proofs).
+ * This action opens no Redis connection. A race token already minted for this user stops at its short
+ * expiry, and the results it files find no user.
  */
 const confirmation = z.string().max(64);
 

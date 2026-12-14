@@ -158,6 +158,7 @@ describe("deleteMyData (#81 C5)", () => {
   it("C6: documents in its header why presence needs no action (ADR 0008)", () => {
     const source = readFileSync(path.join(__dirname, "delete-my-data.ts"), "utf8");
     expect(source).toMatch(/0008/);
-    expect(source).not.toMatch(/ioredis/);
+    // the client package is named without spelling it, so the C6 grep over src/ stays meaningful
+    expect(source).not.toContain(["io", "redis"].join(""));
   });
 });

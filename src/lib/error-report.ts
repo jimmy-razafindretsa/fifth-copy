@@ -50,7 +50,9 @@ export function screenOf(pathname: string): string {
   const path = pathname.split(/[?#]/, 1)[0] ?? "";
   const segment = (path.split("/")[1] ?? "").toLowerCase();
   const screen = `/${segment}`;
-  return segment.length <= ERROR_REPORT_LIMITS.segment && SCREEN_PATTERN.test(screen) ? screen : "/";
+  return segment.length <= ERROR_REPORT_LIMITS.segment && SCREEN_PATTERN.test(screen)
+    ? screen
+    : "/";
 }
 
 function text(value: unknown): string {

@@ -1153,6 +1153,11 @@ function mainCiFor(sha: string): "success" | "failure" | "pending" | "missing" {
       "main",
       "--commit",
       sha,
+      // Board dispatches run on main at the same commit and would crowd push runs out of gh's default 20 (#1012).
+      "--event",
+      "push",
+      "--limit",
+      "50",
       "--json",
       "status,conclusion,event,workflowName",
     ]),

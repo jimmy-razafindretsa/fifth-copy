@@ -33,7 +33,9 @@ export type LimitAction =
   | "spectator-link"
   | "watch"
   | "delete-my-data"
-  | "error-report";
+  | "error-report"
+  | "error-report-ip"
+  | "error-report-all";
 
 /** Actions counted per (subject, room code) by `limit.code` (#699). */
 export type CodeAction = "join-by-code" | "mint-race-token-new-guest";
@@ -104,6 +106,10 @@ export const LIMITS = {
   // Browser error reports (#1009, ADR 0028): one client's `POST /api/errors` (`requestSubject()`),
   // spent before the body is read; a page sends at most 5, so 10 a minute is two broken pages.
   "error-report": { max: 10, windowMs: 60_000 },
+  // ...then per client IP (`requestIpSubject()`, so fresh guest cookies do not add budget), sized for
+  // a class behind one address, then one app-wide ceiling (subject `all`): reports are best effort.
+  "error-report-ip": { max: 120, windowMs: 60_000 },
+  "error-report-all": { max: 600, windowMs: 60_000 },
 } as const satisfies Record<LimitAction, LimitRule>;
 
 /** Prefix of the web app's limiter keys: `web:rl:<action>:<subjectKey(subject)>`. */

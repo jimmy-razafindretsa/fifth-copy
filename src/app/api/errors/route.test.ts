@@ -262,6 +262,26 @@ describe("C2 nothing that names a pupil or a room", () => {
   });
 });
 
+describe("C2 the route scrubs what the browser sent", () => {
+  it("strips URL tails, userinfo, emails and addresses from name, message and stack", async () => {
+    const res = await post({
+      ...VALID,
+      name: "Error for kid@school.example",
+      message:
+        "GET /api/x?code=QWER via wss://u:pw@h.test/io?sid=9 from 203.0.113.9 and 2001:db8::7",
+      stack:
+        "Error\n    at chrome-extension://abc/c.js?id=7#top:10:2\n    at ws://h.test/s?t=1:3:4",
+    });
+    expect(res.status).toBe(204);
+    const line = reports()[0]!.line;
+    expect(line.name).toBe("Error for [email]");
+    expect(line.message).toBe("GET /api/x via wss://h.test/io from [ip] and [ip]");
+    expect(line.stack).toBe(
+      "Error\n    at chrome-extension://abc/c.js:10:2\n    at ws://h.test/s:3:4",
+    );
+  });
+});
+
 describe("C3 origin and rate limit", () => {
   it("answers 403 to another origin, a missing origin and an opaque one", async () => {
     for (const origin of ["https://evil.example", "http://localhost:3001", "null", ""]) {
@@ -289,9 +309,9 @@ describe("C3 origin and rate limit", () => {
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(reports()).toHaveLength(10);
-    expect(
-      state.calls.every(([action, subject]) => action === "error-report" && subject === `ip:${ip}`),
-    ).toBe(true);
+    expect(state.calls.filter(([action]) => action === "error-report")).toEqual(
+      Array.from({ length: 11 }, () => ["error-report", `ip:${ip}`]),
+    );
     // another client keeps its own budget
     ip = freshIp();
     expect((await post(VALID)).status).toBe(204);
@@ -300,7 +320,43 @@ describe("C3 origin and rate limit", () => {
   it("counts a signed-in guest by its guest id, not its address", async () => {
     state.jar.set(GUEST_COOKIE, signGuestCookie(`g-${run}`, SECRET));
     expect((await post(VALID)).status).toBe(204);
-    expect(state.calls).toEqual([["error-report", `guest:g-${run}`]]);
+    expect(state.calls).toEqual([
+      ["error-report", `guest:g-${run}`],
+      ["error-report-ip", `ip:${ip}`],
+      ["error-report-all", "all"],
+    ]);
+  });
+
+  it("caps one address whatever guest cookies it shows: 120 a minute, then 429", async () => {
+    for (let i = 0; i < 120; i++) {
+      state.jar.set(GUEST_COOKIE, signGuestCookie(`g-${run}-${i}`, SECRET));
+      expect((await post(VALID)).status, `report ${i + 1}`).toBe(204);
+    }
+    state.jar.set(GUEST_COOKIE, signGuestCookie(`g-${run}-last`, SECRET));
+    const refused = await post(VALID);
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(reports()).toHaveLength(120);
+    // another address keeps its own budget
+    ip = freshIp();
+    expect((await post(VALID)).status).toBe(204);
+  });
+
+  it("answers 429 once the app-wide ceiling is reached", async () => {
+    const working = state.limit;
+    const refuseAll = (async (action: string, subject: string) =>
+      action === "error-report-all"
+        ? { ok: false, retryAfterMs: 1500 }
+        : working(action as never, subject)) as unknown as Limit;
+    state.limit = refuseAll;
+    try {
+      const res = await post(VALID);
+      expect(res.status).toBe(429);
+      expect(res.headers.get("retry-after")).toBe("2");
+      expect(reports()).toEqual([]);
+    } finally {
+      state.limit = working;
+    }
   });
 
   it("fails open when Redis is down (ADR 0020)", async () => {
@@ -309,7 +365,12 @@ describe("C3 origin and rate limit", () => {
     const { port } = server.address() as { port: number };
     await new Promise<void>((r) => server.close(() => r()));
     const working = state.limit;
-    state.limit = createWebLimit({ url: `redis://127.0.0.1:${port}`, nodeEnv: "test" });
+    // a short timeout: each refused connection may wait for it, three budgets per report
+    state.limit = createWebLimit({
+      url: `redis://127.0.0.1:${port}`,
+      nodeEnv: "test",
+      timeoutMs: 50,
+    });
     try {
       for (let i = 0; i < 12; i++) expect((await post(VALID)).status).toBe(204);
       expect(reports()).toHaveLength(12);

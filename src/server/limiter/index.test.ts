@@ -173,6 +173,8 @@ describe("createWebLimit (C3, real Redis)", () => {
       "clerk-outfit",
       "delete-my-data",
       "error-report",
+      "error-report-all",
+      "error-report-ip",
       "guest-create",
       "invite",
       "invite-redeem",
@@ -197,6 +199,8 @@ describe("createWebLimit (C3, real Redis)", () => {
     expect(LIMITS["spectator-link"]).toEqual({ max: 20, windowMs: 60_000 });
     expect(LIMITS.watch).toEqual({ max: 120, windowMs: 60_000 });
     expect(LIMITS["error-report"]).toEqual({ max: 10, windowMs: 60_000 });
+    expect(LIMITS["error-report-ip"]).toEqual({ max: 120, windowMs: 60_000 });
+    expect(LIMITS["error-report-all"]).toEqual({ max: 600, windowMs: 60_000 });
     expect(LIMITS["join-by-code"]).toEqual({ max: 120, windowMs: 60_000 });
     expect(LIMITS["mint-race-token"]).toEqual({ max: 10, windowMs: 60_000 });
     expect(LIMITS["mint-race-token-new-guest"]).toEqual({ max: 120, windowMs: 60_000 });

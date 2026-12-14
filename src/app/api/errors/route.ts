@@ -1,6 +1,6 @@
 import { env } from "@/env";
-import { ERROR_REPORT_LIMITS } from "@/lib/error-report";
-import { limit, requestSubject } from "@/server/limiter";
+import { ERROR_REPORT_LIMITS, scrubText } from "@/lib/error-report";
+import { limit, requestIpSubject, requestSubject, type LimitVerdict } from "@/server/limiter";
 import { logger } from "@/server/logger";
 import { errorReportSchema } from "./schema";
 
@@ -9,8 +9,9 @@ import { errorReportSchema } from "./schema";
  * validates and logs, nothing else: one `error` line `error.report` with `source: "browser"`, the
  * release stamped by the logger and the five checked fields, then 204 without a body.
  *
- * Order: Origin (403), the shared limiter (429, ADR 0020, fails open), content type, size and
- * schema (400). It never logs a cookie, header, IP address, user agent, user id or query string.
+ * Order: Origin (403), the shared limiter (429, ADR 0020, fails open: per client, then per client
+ * IP, then app-wide, each spent only when the one before admitted the call), content type, size and
+ * schema (400). Name, message and stack go through `scrubText` before the logger. It never logs a cookie, header, IP address, user agent, user id or query string.
  * It reads no Auth.js session and no user record; the signed guest cookie is read only inside
  * `requestSubject()` to pick the rate-limit bucket, and neither the cookie nor the guest id is logged.
  */
@@ -61,11 +62,20 @@ async function readCapped(request: Request, max: number): Promise<string | null>
   return Buffer.concat(chunks).toString("utf8");
 }
 
+/** The three budgets in order; the first refusal stops (later ones are not spent). */
+async function admit(): Promise<LimitVerdict> {
+  const client = await limit("error-report", await requestSubject());
+  if (!client.ok) return client;
+  const address = await limit("error-report-ip", await requestIpSubject());
+  if (!address.ok) return address;
+  return limit("error-report-all", "all");
+}
+
 export async function POST(request: Request): Promise<Response> {
   const origin = request.headers.get("origin");
   if (!origin || !ownOrigins(request).has(origin)) return bare(403);
 
-  const verdict = await limit("error-report", await requestSubject());
+  const verdict = await admit();
   if (!verdict.ok) {
     return bare(429, {
       "retry-after": String(Math.max(1, Math.ceil(verdict.retryAfterMs / 1000))),
@@ -87,6 +97,13 @@ export async function POST(request: Request): Promise<Response> {
   if (!parsed.success) return bare(400);
 
   const { kind, name, message, stack, screen } = parsed.data;
-  logger.error("error.report", { source: "browser", kind, name, message, stack, screen });
+  logger.error("error.report", {
+    source: "browser",
+    kind,
+    name: scrubText(name),
+    message: scrubText(message),
+    stack: stack === undefined ? undefined : scrubText(stack),
+    screen,
+  });
   return bare(204);
 }

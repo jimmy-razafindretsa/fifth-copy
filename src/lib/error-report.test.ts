@@ -6,6 +6,7 @@ import {
   reportFromRejection,
   SCREEN_PATTERN,
   screenOf,
+  scrubText,
   type ErrorReport,
 } from "./error-report";
 
@@ -97,6 +98,61 @@ describe("the page's own path never rides along", () => {
     expect(reportFromRejection("token tok123 expired", "/watch/tok123").message).toBe(
       "token [path] expired",
     );
+  });
+});
+
+describe("scrubText", () => {
+  const cases: [string, string, string][] = [
+    [
+      "an https query and fragment",
+      "at https://h.test/a.js?v=1#x:3:5",
+      "at https://h.test/a.js:3:5",
+    ],
+    ["a ws query", "socket ws://h.test/io/?EIO=4&sid=abc closed", "socket ws://h.test/io/ closed"],
+    ["a wss query", "wss://h.test/io?token=zzz", "wss://h.test/io"],
+    [
+      "an extension URL",
+      "at chrome-extension://abcdef/content.js?id=7#top:10:2",
+      "at chrome-extension://abcdef/content.js:10:2",
+    ],
+    ["a relative URL", "GET /api/x?code=QWER failed", "GET /api/x failed"],
+    ["a relative URL with a fragment", "(/lobby/x#seat=3)", "(/lobby/x)"],
+    ["userinfo", "fetch https://user:pw@h.test/p failed", "fetch https://h.test/p failed"],
+    [
+      "an email",
+      "no account for kid.name+1@school.example.org here",
+      "no account for [email] here",
+    ],
+    ["an IPv4 address", "refused by 203.0.113.9:443", "refused by [ip]:443"],
+    ["an IPv6 address", "peer 2001:db8:85a3:0:0:8a2e:370:7334 gone", "peer [ip] gone"],
+    ["a compressed IPv6 address", "peer fe80::1ff:fe23:4567:890a gone", "peer [ip] gone"],
+  ];
+  it.each(cases)("removes %s", (_label, input, expected) => {
+    expect(scrubText(input)).toBe(expected);
+  });
+
+  it("keeps a stack frame's line and column and a plain message", () => {
+    const frame = "at f (http://localhost:3000/_next/static/chunks/app-12ab.js:1:2)";
+    expect(scrubText(frame)).toBe(frame);
+    expect(scrubText("x is not a function")).toBe("x is not a function");
+    expect(scrubText("Foo::bar at line 12:34")).toBe("Foo::bar at line 12:34");
+  });
+});
+
+describe("the page path scrub ignores case", () => {
+  it("scrubs a lower-case code in the URL and an upper-case one in the message", () => {
+    const report = reportFromErrorEvent({ error: new Error("Room QWER closed") }, "/lobby/qwer");
+    expect(report.message).toBe("Room [path] closed");
+    const other = reportFromErrorEvent({ error: new Error("room qwer closed") }, "/lobby/QWER");
+    expect(other.message).toBe("room [path] closed");
+  });
+
+  it("applies the URL rules to the report", () => {
+    const error = new Error("GET /api/x?code=QWER from 10.0.0.7 for a@b.example failed");
+    error.stack = "Error\n    at wss://user:pw@h.test/io?sid=1:1:2";
+    const report = reportFromErrorEvent({ error }, "/");
+    expect(report.message).toBe("GET /api/x from [ip] for [email] failed");
+    expect(report.stack).toBe("Error\n    at wss://h.test/io:1:2");
   });
 });
 

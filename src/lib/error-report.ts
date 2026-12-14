@@ -77,12 +77,48 @@ function errorParts(value: unknown): { name: string; message: string; stack?: st
   };
 }
 
-/** A URL's query string or fragment inside a string (a stack frame), keeping its `:line:column`. */
-const URL_TAIL = /(\bhttps?:\/\/[^\s?#()]*)[?#][^\s()]*?((?::\d+)*)(?=[\s()]|$)/g;
+// Text rules shared by the client builder and the route (no lookbehind: older Safari cannot parse it).
+/** An absolute URL of any scheme: its userinfo, query and fragment go; `:line:column` stays. */
+const ABSOLUTE_URL =
+  /\b([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/?#@()]*@)?([^\s?#()"'`]*)(?:[?#][^\s()"'`]*?((?::\d+)*))?(?=[\s()"'`,\]]|$)/gi;
+/** A relative URL (`/api/x?code=...`): its query and fragment go. */
+const RELATIVE_URL =
+  /(^|[\s("'`=,[])(\/[^\s?#()"'`]*)[?#][^\s()"'`]*?((?::\d+)*)(?=[\s()"'`,\]]|$)/g;
+const EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
+const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+const IPV4 = new RegExp(`\\b${OCTET}(?:\\.${OCTET}){3}\\b`, "g");
+/** A run of hex digits and colons, checked by `isIpv6` (no lookbehind, so the start is captured). */
+const IPV6_CANDIDATE = /(^|[^\w:.])([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7})(?![\w:.])/gi;
+
+function isIpv6(s: string): boolean {
+  const groups = s.split(":");
+  const double = s.split("::").length - 1;
+  if (double > 1) return false;
+  const filled = groups.filter((g) => g !== "");
+  if (filled.some((g) => !/^[0-9a-f]{1,4}$/i.test(g))) return false;
+  return double === 1 ? filled.length >= 1 && filled.length <= 7 : groups.length === 8;
+}
+
+/**
+ * `s` without what a URL or a message can carry about a person: URL userinfo, queries and
+ * fragments (any scheme, and relative URLs), email addresses and IP addresses.
+ */
+export function scrubText(s: string): string {
+  return s
+    .replace(ABSOLUTE_URL, "$1$2$3")
+    .replace(RELATIVE_URL, "$1$2$3")
+    .replace(EMAIL, "[email]")
+    .replace(IPV4, "[ip]")
+    .replace(IPV6_CANDIDATE, (match, head: string, ip: string) =>
+      isIpv6(ip) ? `${head}[ip]` : match,
+    );
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * `s` without what the page's own path could leak: every path segment after the first (a room
- * code, a spectator or invite token) becomes `[path]`, and URLs lose their query and fragment.
+ * code, a spectator or invite token) becomes `[path]` whatever its case, then `scrubText`.
  */
 function scrub(s: string, pathname: string): string {
   const path = pathname.split(/[?#]/, 1)[0] ?? "";
@@ -96,11 +132,11 @@ function scrub(s: string, pathname: string): string {
       // not percent-encoded text: the raw segment is enough
     }
   }
-  let out = s.replace(URL_TAIL, "$1$2");
+  let out = s;
   for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
-    out = out.split(secret).join("[path]");
+    out = out.replace(new RegExp(escapeRegExp(secret), "gi"), "[path]");
   }
-  return out;
+  return scrubText(out);
 }
 
 function report(

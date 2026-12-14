@@ -161,8 +161,9 @@ pilot (#432):
    and no consent is collected ([Residual risk](#residual-risk)). Whether minimal data and the guest default are enough.
 4. **Is Fifth Copy an "enterprise"?** Whether a free, non-commercial student project falls under the private-sector act
    at all, and which obligations apply if it does not.
-5. **Servers outside Québec (s. 17).** The hosting provider and backup location are not decided yet (#445,
-   ARCHITECTURE 13). If either is outside Québec, an assessment under s. 17 is needed before launch.
+5. **Servers outside Québec (s. 17).** The data and its backups are on Railway in the United States (region `sfo`,
+   ADR 0019; move to `us-east` decided 2026-11-03, #781). The s. 17 assessment is in the
+   [PIA](pia.md#transfer-outside-québec-s-17); whether it is enough is a question for the qualified person.
 6. **Wording of the letter.** Whether the letter gives everything s. 8 requires, in words parents and students
    understand.
 7. **Person in charge.** Whether the pilot falls under the cégep's own privacy officer ([responsible.md](responsible.md)).

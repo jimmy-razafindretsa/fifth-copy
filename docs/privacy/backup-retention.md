@@ -31,7 +31,8 @@ rotation (ADR 0019, #403).
 
 Inside Railway, attached to each volume, in the same project, environment (`production`) and region (`sfo`, US
 West) as the live data: the same provider and the same jurisdiction, not a separate bucket or provider. Hosting
-outside Québec is assessed by the PIA ([pia.md](pia.md)).
+outside Québec is assessed under s. 17 by the PIA ([pia.md](pia.md#transfer-outside-québec-s-17), risk 6). The owner
+decided on 2026-11-03 to move the project to region `us-east` (#781); until that card is done the region is `sfo`.
 
 ## Restore drill
 

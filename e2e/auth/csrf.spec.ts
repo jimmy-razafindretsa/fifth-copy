@@ -1,6 +1,8 @@
 import type { BrowserContext, Page } from "@playwright/test";
+import { Client } from "pg";
 import { LANDING, expect, test } from "../fixtures";
-import { HYDRATION_WAIT } from "../timeouts";
+import { ACTION_WAIT, HYDRATION_WAIT } from "../timeouts";
+import { settingsDocket } from "../identity/settings-helpers";
 import {
   authForm,
   deleteUsers,
@@ -17,7 +19,8 @@ import {
 
 // #87 C2 (ADR 0009 "CSRF through Auth.js and server actions' origin check"): a server action POST whose
 // `Origin` is not this site is refused by Next.js before the action runs, and the Auth.js credentials
-// callback refuses a POST without its CSRF token. The forged requests run in their own browser
+// callback refuses a POST without its CSRF token. #839: the same origin check guards the account delete
+// action (`deleteMyData`, #81). The forged requests run in their own browser
 // contexts: the refused action answers 500, which the shared page guard would report.
 const PREFIX = `cs${Date.now().toString(36).slice(-5)}`;
 const FOREIGN = "https://attacker.example";
@@ -60,6 +63,42 @@ async function sessionUser(context: BrowserContext) {
   };
   return body.user?.name ?? null;
 }
+
+/** How many User rows carry `username` (1 while the account exists, 0 once deleted). */
+async function accountRows(username: string): Promise<number> {
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const r = await db.query<{ n: string }>(
+      `SELECT count(*) AS n FROM "User" WHERE username = $1`,
+      [username],
+    );
+    return Number(r.rows[0]!.n);
+  } finally {
+    await db.end();
+  }
+}
+
+/** /settings ACCOUNT > DELETE MY DATA, the username typed: the submit button, ready to click. */
+async function armDelete(page: Page, username: string) {
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/settings$/);
+  const trigger = settingsDocket(page)
+    .getByRole("region", { name: "ACCOUNT" })
+    .getByRole("button", { name: "DELETE MY DATA" });
+  await expect(trigger).toBeEnabled({ timeout: HYDRATION_WAIT });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "DELETE MY DATA?" });
+  await dialog.getByRole("textbox", { name: "TYPE YOUR USERNAME TO CONFIRM" }).fill(username);
+  const submit = dialog.getByRole("button", { name: "DELETE FOREVER" });
+  await expect(submit).toBeEnabled();
+  return submit;
+}
+
+const actionResponse = (page: Page) =>
+  page.waitForResponse(
+    (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"],
+  );
 
 test.describe("CSRF (#87 C2)", () => {
   test.skip(({ viewport }) => viewport?.width !== 1280, "desktop project only");
@@ -128,6 +167,45 @@ test.describe("CSRF (#87 C2)", () => {
     expect(response.headers()["location"]).toMatch(/error=MissingCSRF/);
     expect(await sessionCookie(context)).toBeUndefined();
     expect(await sessionUser(context)).toBeNull();
+    await context.close();
+  });
+
+  test("#839 C1 the delete-my-data action refuses a foreign Origin: the account stays", async ({
+    browser,
+    baseURL,
+  }) => {
+    const username = freshUsername(PREFIX);
+    await seedAccount(username, PASSWORD);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signInThroughForm(page, username);
+    await landSignedIn(page);
+
+    const submit = await armDelete(page, username);
+    await forgeOrigin(page, FOREIGN);
+    const refused = actionResponse(page);
+    await submit.click();
+    expect((await refused).status()).toBeGreaterThanOrEqual(400);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    // untouched: the row is there, the session still resolves, the credentials still sign in
+    expect(await accountRows(username)).toBe(1);
+    expect(await sessionUser(context)).toBe(username);
+    const again = await browser.newContext();
+    const againPage = await again.newPage();
+    expect((await signInThroughForm(againPage, username)).status()).toBeLessThan(400);
+    await landSignedIn(againPage);
+    expect(await sessionUser(again)).toBe(username);
+    await again.close();
+
+    // control: the same replay with this site's Origin reaches the action and deletes the account
+    const controlPage = await context.newPage();
+    const controlSubmit = await armDelete(controlPage, username);
+    await forgeOrigin(controlPage, new URL(baseURL!).origin);
+    const accepted = actionResponse(controlPage);
+    await controlSubmit.click();
+    expect((await accepted).status()).toBeLessThan(400);
+    await expect.poll(() => accountRows(username), { timeout: ACTION_WAIT }).toBe(0);
     await context.close();
   });
 });

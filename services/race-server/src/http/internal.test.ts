@@ -5,6 +5,7 @@ import {
   INTERNAL_HMAC_TEST_VECTOR as V,
   INTERNAL_MAX_SKEW_S,
   INTERNAL_NONCE_TTL_S,
+  INTERNAL_REQUEST_ID_HEADER,
   PROTOCOL_VERSION,
   DEFAULT_RACE_SETTINGS,
   internalErrorSchema,
@@ -72,6 +73,7 @@ function post(
     nonce = V.nonce as string | null,
     signature = V.signature as string,
     path = "/internal/rooms",
+    requestId = undefined as string | undefined,
   } = {},
 ) {
   return fetch(`${base}${path}`, {
@@ -81,6 +83,7 @@ function post(
       [INTERNAL_HEADERS.timestamp]: timestamp,
       ...(nonce === null ? {} : { [INTERNAL_HEADERS.nonce]: nonce }),
       [INTERNAL_HEADERS.signature]: signature,
+      ...(requestId === undefined ? {} : { [INTERNAL_REQUEST_ID_HEADER]: requestId }),
     },
     body,
   });
@@ -261,6 +264,90 @@ describe("internal route logs (C4)", () => {
       expect(line).not.toContain(V.signature);
       expect(line).not.toContain("usr_test");
     }
+  });
+});
+
+/** A race server's own request id (#1008): 16 random bytes, lowercase hex. */
+const FRESH = expect.stringMatching(/^[0-9a-f]{32}$/);
+
+describe("request ids on internal calls (#1008 C4, C6)", () => {
+  function captureInternal() {
+    const lines: Record<string, unknown>[] = [];
+    for (const level of ["log", "debug", "info", "warn", "error"] as const) {
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        lines.push(JSON.parse(args.map(String).join(" ")) as Record<string, unknown>);
+      });
+    }
+    return () => lines.filter((l) => l.msg === "internal");
+  }
+
+  it("C6: one room creation by the web: the internal line repeats the web's id", async () => {
+    const base = await start();
+    const internal = captureInternal();
+    // What the web's client sends (`src/server/internal-api/client.ts`): a fresh 32-hex id.
+    const webId = randomBytes(16).toString("hex");
+    const res = await post(base, { requestId: webId });
+    expect(res.status).toBe(200);
+    expect(openRoomResponseSchema.parse(await res.json()).created).toBe(true);
+    expect(internal()).toEqual([
+      logLine("info", "internal", {
+        path: "/internal/rooms",
+        status: 200,
+        outcome: "ok",
+        requestId: webId,
+      }),
+    ]);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["too short", "abc"],
+    ["too long", "a".repeat(65)],
+    ["a log-line injection", 'abcdefgh","level":"error'],
+    ["a dot", "abcd.efgh"],
+  ])(
+    "C4: a %s header serves the call as before; the line has a fresh id, never the value",
+    async (_, id) => {
+      const base = await start();
+      const internal = captureInternal();
+      const res = await post(base, { requestId: id });
+      expect(res.status).toBe(200);
+      expect(internal()).toEqual([
+        logLine("info", "internal", {
+          path: "/internal/rooms",
+          status: 200,
+          outcome: "ok",
+          requestId: FRESH,
+        }),
+      ]);
+      if (id) expect(internal()[0]!.requestId).not.toBe(id);
+    },
+  );
+
+  it("C4: a refused call is refused as before, its warn line carrying the received id", async () => {
+    const base = await start();
+    const internal = captureInternal();
+    await expectError(
+      await post(base, { signature: "0".repeat(64), requestId: "refused_call-0001" }),
+      401,
+      "bad-signature",
+    );
+    expect(internal()).toEqual([
+      logLine("warn", "internal", {
+        path: "/internal/rooms",
+        status: 401,
+        outcome: "bad-signature",
+        requestId: "refused_call-0001",
+      }),
+    ]);
+  });
+
+  it("C4: the id is not signed: the vector's signature verifies with or without it", async () => {
+    const base = await start();
+    captureInternal();
+    expect((await post(base, { requestId: "any-id-at-all" })).status).toBe(200);
+    await resetVectorKeys();
+    expect((await post(base)).status).toBe(200);
   });
 });
 
@@ -631,8 +718,13 @@ describe("POST /internal/rooms/shared (#65 C2, C4)", () => {
     await postSigned(base, sharedBody([u.a, u.a]), SHARED);
     // A refused call (4xx) is a warn (#1007 C3): an invalid payload.
     expect(lines.map((line) => JSON.parse(line))).toEqual([
-      logLine("info", "internal", { path: SHARED, status: 200, outcome: "ok" }),
-      logLine("warn", "internal", { path: SHARED, status: 400, outcome: "bad-body" }),
+      logLine("info", "internal", { path: SHARED, status: 200, outcome: "ok", requestId: FRESH }),
+      logLine("warn", "internal", {
+        path: SHARED,
+        status: 400,
+        outcome: "bad-body",
+        requestId: FRESH,
+      }),
     ]);
   });
 

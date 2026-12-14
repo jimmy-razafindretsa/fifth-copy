@@ -25,7 +25,8 @@ const printableIds = (req: StartRaceRequest) =>
  * parse the protocol schema, then `startRace` creates the Race row with its text (idempotent on
  * `raceId`). Refusals: 401 bad-signature / stale-timestamp / replay, 400 bad-body, 426 version, 404
  * not-found, 409 conflict; a bare 503 when the nonce store is unavailable (#716). Any other failure
- * is a bare 500. Logged by `internalRoute` (#1008): one `internal` line per call with its `requestId`, never a
+ * is a bare 500.
+ * Logged by `internalRoute` (#1008): one `internal` line per call with its `requestId`, never a
  * body or an error detail.
  */
 export const POST = internalRoute("/api/internal/races", async (request: Request) => {

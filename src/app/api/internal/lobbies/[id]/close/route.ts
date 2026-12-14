@@ -22,7 +22,8 @@ const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u;
  * the body's `lobbyId`), then `closeLobby` writes CLOSED once (idempotent: a repeat answers
  * `changed: false`). Refusals: 401 bad-signature / stale-timestamp / replay, 400 bad-body, 426
  * version, 404 not-found; a bare 503 when the nonce store is unavailable (#716), a bare 500 on any
- * other failure (the race server's outbox retries). Logged by `internalRoute` (#1008): one `internal` line per call with its `requestId`, never a
+ * other failure (the race server's outbox retries).
+ * Logged by `internalRoute` (#1008): one `internal` line per call with its `requestId`, never a
  * body or an error detail.
  */
 export const POST = internalRoute(

@@ -23,7 +23,8 @@ const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u;
  * (idempotent: the same host answers `changed: false`). Refusals: 401 bad-signature /
  * stale-timestamp / replay, 400 bad-body, 426 version, 404 not-found (unknown lobby or a host id that
  * is no `User`); a bare 503 when the nonce store is unavailable, a bare 500 on any other failure (the
- * race server's outbox retries). Logged by `internalRoute` (#1008): one `internal` line per call with its `requestId`, never a
+ * race server's outbox retries).
+ * Logged by `internalRoute` (#1008): one `internal` line per call with its `requestId`, never a
  * body or an error detail.
  */
 export const POST = internalRoute(

@@ -19,7 +19,8 @@ const refuse = (status: number, error: InternalError["error"]) =>
  * `persistRaceResults` stores the chunk in one transaction, idempotent per (race, desk). Refusals:
  * 401 bad-signature / stale-timestamp / replay, 400 bad-body, 426 version, 404 not-found; a bare
  * 503 when the nonce store is unavailable (#716). Any other failure is a bare 500 (the race server
- * retries). Logged by `internalRoute` (#1008): one `internal` line per call with its `requestId`, never a
+ * retries).
+ * Logged by `internalRoute` (#1008): one `internal` line per call with its `requestId`, never a
  * body or an error detail. In the same transaction, the stats steps record the
  * chunk's personal bests and award its achievements (#999 C35, C41; results never imports stats).
  */

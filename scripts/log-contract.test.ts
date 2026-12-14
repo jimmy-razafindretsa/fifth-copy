@@ -60,6 +60,14 @@ const MATCHING = [
   "ipv4",
   "x-forwarded-for",
   "remoteAddr",
+  "remoteAddress",
+  "forwardedFor",
+  "ipAddr",
+  "ipAddress",
+  "ipv6",
+  "avatarFileKey",
+  "oauthAccessToken",
+  "hmacNonce",
 ];
 // Names the race server and the web log today, and look-alikes: kept.
 const KEPT = [
@@ -113,6 +121,22 @@ describe("C4 both loggers redact identically", () => {
     expect(race.FORBIDDEN_STEMS).toEqual(web.FORBIDDEN_STEMS);
     expect(race.FORBIDDEN_NAMES).toEqual(web.FORBIDDEN_NAMES);
     expect(race.MAX_STRING).toBe(web.MAX_STRING);
+  });
+
+  it("isForbiddenField agrees on every listed name with qualifiers around it", () => {
+    const names = [...web.FORBIDDEN_STEMS, ...web.FORBIDDEN_NAMES, ...MATCHING, ...KEPT];
+    const shapes = (n: string) => [
+      n,
+      `x${n}`,
+      `${n}x`,
+      `the${n.charAt(0).toUpperCase()}${n.slice(1)}`,
+      `${n}Id`,
+      `${n}_count`,
+      n.toUpperCase(),
+    ];
+    for (const name of names.flatMap(shapes)) {
+      expect(race.isForbiddenField(name), name).toBe(web.isForbiddenField(name));
+    }
   });
 
   it.each(CASES)("%s", (_label, fields) => {

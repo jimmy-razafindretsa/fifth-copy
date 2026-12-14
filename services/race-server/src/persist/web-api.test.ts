@@ -106,11 +106,11 @@ describe("createWebApi.startRace (C4)", () => {
     // Outcome lines only: never the body or the signature. A failed call is a warn (#1007 C3).
     const lines = logs.byMsg("web-api");
     expect(lines.length).toBeGreaterThanOrEqual(3);
-    for (const line of lines) {
+    for (const line of logs.lines) {
       expect(JSON.stringify(line)).not.toContain("boom");
       expect(JSON.stringify(line)).not.toContain(INTERNAL_HEADERS.signature);
-      expect(line.level).toBe(line.outcome === "ok" ? "info" : "warn");
     }
+    for (const line of lines) expect(line.level).toBe(line.outcome === "ok" ? "info" : "warn");
     expect(lines.filter((l) => l.outcome === "failed").length).toBeGreaterThanOrEqual(3);
   });
 

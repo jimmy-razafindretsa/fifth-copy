@@ -21,7 +21,11 @@ export function captureLogs() {
     lines,
     /** The lines with this `msg`, without the `method` key. */
     byMsg: (msg: string): LogLine[] =>
-      lines.filter((l) => l.msg === msg).map(({ method: _method, ...line }) => line as LogLine),
+      lines
+        .filter((l) => l.msg === msg)
+        .map(
+          (l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== "method")) as LogLine,
+        ),
   };
 }
 

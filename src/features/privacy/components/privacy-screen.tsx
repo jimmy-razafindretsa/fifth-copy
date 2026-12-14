@@ -5,8 +5,8 @@ import { PRIVACY_UPDATED, TERMS_UPDATED, type PrivacySection } from "../content/
 import styles from "./privacy-screen.module.css";
 
 /**
- * Links a section carries under its text. The settings route lands with #66 and self-service deletion with
- * #81: the text says "soon", the link is already where it will live.
+ * Links a section carries under its text: the delete section points at the settings' account section, where
+ * self-service deletion lives (#81).
  */
 export const PRIVACY_LINKS = { delete: "/settings#account" } as const;
 

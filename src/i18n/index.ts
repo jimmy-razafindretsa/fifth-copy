@@ -28,6 +28,11 @@ export async function getLocale(): Promise<Locale> {
   return localeFromAcceptLanguage(accept) ?? DEFAULT_LOCALE;
 }
 
+/** One language's catalog whatever the request's: a bilingual notice (#81 `/?deleted=1`) reads both. */
+export function catalogFor(locale: Locale) {
+  return catalogs[locale];
+}
+
 /** Server-side catalog lookup (ADR 0010). Client leaves receive the strings they need as props. */
 export async function getT() {
   return catalogs[await getLocale()];

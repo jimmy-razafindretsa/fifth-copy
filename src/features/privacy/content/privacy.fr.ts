@@ -5,9 +5,9 @@ import type { PrivacySection } from "./types";
  * 12 to 17: Québec French, "tu" form (bible 2), short sentences. Keep in step with `privacy.en.ts` (same ids,
  * same number of paragraphs and list items; `content.test.ts` checks parity, plain language and the facts).
  * Every fact comes from `docs/privacy/*` and the ADRs (0009, 0014, 0019, 0022). What is not delivered yet
- * (#81 self-service deletion, #86 guest purge) is written in the future tense ("bientôt"), never as a
+ * (#86 guest purge) is written in the future tense ("bientôt"), never as a
  * present fact (owner decision, 2026-11-02). Accounts (#36), the session cookie (#38) and GitHub, Discord
- * and Google sign-in (#49, #828) and the keystroke and letter-pair purge (#315) are delivered, so they
+ * and Google sign-in (#49, #828), self-service deletion (#81) and the keystroke and letter-pair purge (#315) are delivered, so they
  * read in the present tense.
  * Not reviewed by a lawyer (#438).
  */
@@ -87,7 +87,7 @@ export const privacyFr: readonly PrivacySection[] = [
     paragraphs: [
       "Tu peux demander qu'on efface toutes tes données. Demande à ton enseignant ou au secrétariat de ton école. Ils transmettent ta demande à la personne responsable.",
       "Tu n'as pas à donner de courriel ni d'autre information. Tu reçois une réponse dans les 30 jours.",
-      "Bientôt, tu pourras aussi effacer tes données toi-même dans tes réglages.",
+      "Tu peux aussi effacer tes données toi-même, dans la partie Compte de tes réglages. Tu confirmes en tapant ton nom d'utilisateur.",
       "Après l'effacement, une copie reste dans les sauvegardes pendant 14 jours au plus. Ensuite, elle disparaît.",
     ],
   },

@@ -166,11 +166,12 @@ describe("createWebLimit (C3, real Redis)", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("defines the lobby rules (#699), the clerk outfit rule (#687), the lobby type rule (#114), the password reset rules (#788, #789), the recovery redeem rules (#46), the quick race rule (#128), the guest creation rule (#840) and the rules #90, #120 and #121 will wire", () => {
+  it("defines the lobby rules (#699), the clerk outfit rule (#687), the lobby type rule (#114), the password reset rules (#788, #789), the recovery redeem rules (#46), the quick race rule (#128), the guest creation rule (#840), the delete-my-data rule (#81) and the rules #90, #120 and #121 will wire", () => {
     expect(Object.keys(LIMITS).sort()).toEqual([
       "avatar-upload",
       "avatar-view",
       "clerk-outfit",
+      "delete-my-data",
       "guest-create",
       "invite",
       "invite-redeem",
@@ -202,6 +203,7 @@ describe("createWebLimit (C3, real Redis)", () => {
     expect(LIMITS["set-lobby-type"]).toEqual({ max: 30, windowMs: 60_000 });
     expect(LIMITS["quick-race"]).toEqual({ max: 20, windowMs: 60_000 });
     expect(LIMITS["guest-create"]).toEqual({ max: 120, windowMs: 60_000 });
+    expect(LIMITS["delete-my-data"]).toEqual({ max: 5, windowMs: 15 * 60_000 });
     // #880 C6: another typist's avatar, per viewer
     expect(LIMITS["avatar-view"]).toEqual({ max: 240, windowMs: 60_000 });
     expect(LIMITS.invite).toEqual({ max: 20, windowMs: 60_000 });

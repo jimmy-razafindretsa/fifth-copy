@@ -3,6 +3,11 @@
 // (getProfile): never import this index from a client component; client code imports types only.
 // Guest merge steps (ADR 0009, #999): achievements and personal bests; listed in package.json sideEffects.
 import "./merge-steps";
+// Account deletion steps (#81): exported by ./deletion-steps, registered here (this index is a declared
+// side effect); deleteUser refuses to run without them.
+import { registerDeletionSteps } from "@/features/identity";
+import { deletionSteps } from "./deletion-steps";
+registerDeletionSteps(deletionSteps);
 export { getProfile } from "./queries/get-profile";
 export {
   EMPTY_SERVICE,

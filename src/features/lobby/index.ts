@@ -1,5 +1,10 @@
 // Registers the Lobby step of the guest merge (#56); mergeGuestInto refuses to run without it.
 import "./merge-step";
+// Account deletion steps (#81): exported by ./deletion-steps, registered here (this index is a declared
+// side effect); deleteUser refuses to run without them.
+import { registerDeletionSteps } from "@/features/identity";
+import { deletionSteps } from "./deletion-steps";
+registerDeletionSteps(deletionSteps);
 export { createLobby } from "./actions/create-lobby";
 export { createPracticeLobby } from "./actions/create-practice-lobby";
 export { quickRace } from "./actions/quick-race";

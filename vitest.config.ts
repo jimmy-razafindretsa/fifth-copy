@@ -19,6 +19,7 @@ const EXCLUDE = ["node_modules", ".worktrees/**", "e2e/**", "**/dist/**"];
  */
 const SLOW_FILES = [
   "scripts/rename-user.test.ts",
+  "scripts/delete-user.test.ts",
   "scripts/deploy-smoke.test.ts",
   "scripts/merged-migrations.test.ts",
   "scripts/see.test.ts",

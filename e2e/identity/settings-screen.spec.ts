@@ -67,7 +67,8 @@ test.describe("#66 settings screen", () => {
     await expect(account).not.toContainText("GUEST");
     // #60 wires the picture entry: it now opens the picture dialog (e2e/identity/avatar-crop.spec.ts).
     await expect(account.getByRole("button", { name: "CHANGE PICTURE" })).toBeEnabled();
-    await expect(account.getByRole("button", { name: "DELETE MY DATA" })).toBeDisabled();
+    // #81 wires the delete entry: it opens the delete dialog (e2e/identity/delete-account.spec.ts).
+    await expect(account.getByRole("button", { name: "DELETE MY DATA" })).toBeEnabled();
     await deleteUsers(username);
   });
 

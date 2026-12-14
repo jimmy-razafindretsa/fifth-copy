@@ -100,6 +100,51 @@ runs notify the user who last edited the cron line in `uptime.yml`, so keep that
 **Confirm.** Actions, `uptime`, Run workflow on `main` (`workflow_dispatch`, or
 `gh workflow run uptime.yml --ref main`). The run goes green with an `OK` line.
 
+## Slow rooms
+
+The `room-health` job of the `uptime` workflow (`.github/workflows/uptime.yml`, #1010) runs on the same 15 min schedule
+and reads the race server's public `/health` with `scripts/room-health.ts`. It goes red when `load.slow` is true: 10 or
+more ticks came over 150 ms after the previous one (budget 100 ms, 10 Hz) within the last 20 min (#422, `metrics.ts`),
+a window longer than the schedule. Red `uptime` = site down (section above); red `room-health` = slow rooms. The
+alert is the same GitHub failed-workflow email.
+
+**Read the red run.** Job `room-health`, summary: a verdict line, then one line per number.
+- `FAIL load.slow is true`: `tick.late` = late ticks in the window; `tick.p95Ms` / `tick.maxMs` = interval between two
+  ticks of a room (100 is on budget); `redis.p95Ms` / `redis.maxMs` = desks flush to Redis; `rooms`, `sockets`,
+  `spectators` = load on the process.
+- `FAIL not a race-server health body` or `unreachable`: the load could not be read. `uptime` red too: "Site down";
+  otherwise check the `RACE_SERVER_PUBLIC_URL` variable. `PASS ... notice: no load`: redeploy ("Stale deploy").
+
+**Find the lines in the logs.** Railway, `race-server`, Logs (Railway shows `msg` as `message`): search `tick.late`
+(one `warn` per room at most every 10 s, `lobby`, `intervalMs`) and `metrics` (one `info` a minute while a room runs:
+`rooms`, `running`, `sockets`, `tickP95Ms`, `tickLate`, `workP95Ms`, `redisP95Ms`, `slow`).
+
+**What to check.** (1) `race-server` CPU and memory (service, Metrics): CPU near one full vCPU = the single-threaded
+tick loop is saturated, memory near the limit = an out-of-memory restart is coming. (2) Redis latency: `redis.p95Ms`
+and `redisP95Ms` (a few ms is normal), the Redis service's CPU and memory. (3) Number of rooms: `rooms`, `running`,
+`sockets` against the classes running then; far more than usual is a load spike, not a bug.
+
+**What to do.** Never restart or redeploy the race server during a race: every live race drops. Outside class time:
+restart `race-server` (service menu, Restart) for a leak or a stuck process, or scale it up (vCPU, memory) for real
+load. `load.slow` clears 20 min after the last late tick; confirm with `gh workflow run uptime.yml --ref main`.
+
+### Railway monitors
+
+Railway monitors cover resource pressure, not `load.slow` or a log line (ADR 0028). The owner creates each one in the
+Railway dashboard (Observability, a monitor on a service metric); CI and this repo create none. Railway emails a
+monitor's alert, and an in-app notification, to the project members. Threshold = share of the service's limit:
+
+| Monitor | Threshold | Why |
+|---|---|---|
+| `race-server` CPU | above 70% of one vCPU for 5 min | the tick loop is single-threaded: past this, ticks come late |
+| `race-server` memory | above 80% of its limit | an out-of-memory restart drops every live race |
+| `web` CPU | above 80% of its limit for 5 min | pages and Server Actions slow down for every class |
+| `web` memory | above 80% of its limit | an out-of-memory restart fails requests, race results included |
+| Postgres disk | above 80% of its volume | a full disk stops every write, race results included |
+
+On a monitor email, read that service's logs, then "What to do" above (never restart during a race). A new monitor
+gets a row here.
+
 ## Errors
 
 Each service writes an unhandled error as one JSON line on stderr: `level: "error"`, `msg: "error.report"`, a

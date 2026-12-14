@@ -188,11 +188,13 @@ describe.skipIf(!testDatabaseUrl)("deleteUser (needs TEST_DATABASE_URL)", () => 
     expect(hoisted.avatarDelete).toHaveBeenCalledWith(userId);
     const logged = lines.map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(logged).toHaveLength(1);
-    const { level, time, msg, ...fields } = logged[0]!;
-    expect({ level, msg, time: typeof time }).toEqual({
+    const { level, time, msg, service, release, ...fields } = logged[0]!;
+    expect({ level, msg, time: typeof time, service, release }).toEqual({
       level: "info",
       msg: "user deleted",
       time: "string",
+      service: "web",
+      release: null,
     });
     expect(fields).toEqual({ event: "user.deleted", userId });
     expect(await db.user.count({ where: { id: userId } })).toBe(0);

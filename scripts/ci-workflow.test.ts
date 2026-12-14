@@ -1,8 +1,10 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 // Card #453 / ADR 0003: CI prepares the test DB with scripts/test-db.sh, and only jobs with a
@@ -502,5 +504,127 @@ describe("deploy-check workflow detects a stale Railway deploy (card #718)", () 
 
   it("C4 holds no secret, no Railway token and no Railway CLI", () => {
     expect(text).not.toMatch(/secrets\.|RAILWAY_TOKEN|railway /);
+  });
+});
+
+// Card #1010 C2/C4: the uptime workflow's second job `room-health` reads the race server's public
+// /health with scripts/room-health.ts on the same schedule as `uptime`, and goes red when load.slow is
+// true. Its own job name tells "slow rooms" apart from "site down"; it reads no secret.
+describe("uptime workflow has a room-health job (card #1010)", () => {
+  type UptimeWorkflow = {
+    on: Record<string, unknown>;
+    permissions: Record<string, string>;
+    jobs: Record<
+      string,
+      Job & { name?: string; permissions?: unknown; "timeout-minutes"?: number }
+    >;
+  };
+  const file = path.join(root, ".github/workflows/uptime.yml");
+  const text = readFileSync(file, "utf8");
+  const wf = parseYaml(text) as UptimeWorkflow;
+  const job = wf.jobs["room-health"]!;
+  const read = job?.steps.find((s) => s.run?.includes("scripts/room-health.ts"));
+
+  let server: ReturnType<typeof createServer>;
+  let base = "";
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      const slow = req.url === "/slow/health";
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          service: "race-server",
+          rooms: 2,
+          draining: false,
+          load: {
+            sockets: 30,
+            spectators: 1,
+            tick: { p95Ms: 120, maxMs: 410, late: slow ? 14 : 0 },
+            redis: { p95Ms: 2, maxMs: 7 },
+            invalid: 0,
+            slow,
+          },
+        }),
+      );
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+  // Runs the step's shell in a scratch dir holding the real script, against the local server.
+  const runStep = (url: string) =>
+    new Promise<{ status: number | null; out: string; summary: string }>((resolve) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "room-health-"));
+      mkdirSync(path.join(dir, "scripts"));
+      copyFileSync(
+        path.join(root, "scripts/room-health.ts"),
+        path.join(dir, "scripts/room-health.ts"),
+      );
+      const summary = path.join(dir, "summary.md");
+      const child = spawn("bash", ["-e", "-c", read!.run!], {
+        cwd: dir,
+        env: { ...process.env, RACE_SERVER_PUBLIC_URL: url, GITHUB_STEP_SUMMARY: summary },
+      });
+      let out = "";
+      child.stdout.on("data", (d: Buffer) => (out += d.toString()));
+      child.stderr.on("data", (d: Buffer) => (out += d.toString()));
+      child.on("close", (status) => {
+        const text = readFileSync(summary, "utf8");
+        rmSync(dir, { recursive: true, force: true });
+        resolve({ status, out, summary: text });
+      });
+    });
+
+  it("C2 has a job named room-health next to the unchanged uptime job, on the workflow's one schedule", () => {
+    expect(Object.keys(wf.jobs).sort()).toEqual(["room-health", "uptime"]);
+    expect(job.name).toBe("room-health");
+    expect(Object.keys(wf.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+    expect(wf.on.schedule).toEqual([{ cron: "*/15 * * * *" }]);
+    expect(job["timeout-minutes"]).toBeLessThanOrEqual(10);
+  });
+
+  it("C2 runs scripts/room-health.ts on Node 24 against vars.RACE_SERVER_PUBLIC_URL", () => {
+    expect(job.env?.RACE_SERVER_PUBLIC_URL).toBe("${{ vars.RACE_SERVER_PUBLIC_URL }}");
+    expect(read?.run).toMatch(/node scripts\/room-health\.ts "\$RACE_SERVER_PUBLIC_URL"/);
+    const node = job.steps.find((s) => s.uses?.startsWith("actions/setup-node@"));
+    expect(Number(node?.with?.["node-version"])).toBeGreaterThanOrEqual(24);
+    const guard = job.steps.find((s) => s.id === "vars")!;
+    const r = spawnSync("bash", ["-c", guard.run!], {
+      encoding: "utf8",
+      env: { ...process.env, RACE_SERVER_PUBLIC_URL: "" },
+    });
+    expect(r.status).toBe(1);
+    expect(r.stdout + r.stderr).toContain("RACE_SERVER_PUBLIC_URL");
+  });
+
+  it("C2 a slow server ends red with the load numbers and the runbook section in the job summary", async () => {
+    const r = await runStep(`${base}/slow`);
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/::error::room-health: FAIL/);
+    expect(r.summary).toContain("tick.late 14");
+    expect(r.summary).toContain("slow true");
+    expect(r.summary).toContain('docs/ops/runbook.md, section "Slow rooms"');
+  });
+
+  it("C2 a calm server ends green", async () => {
+    const r = await runStep(`${base}/calm`);
+    expect(r.status).toBe(0);
+    expect(r.summary).toContain("room-health: PASS");
+    expect(r.summary).not.toContain("Slow rooms");
+  });
+
+  it("C4 keeps permissions contents: read, with no job-level override", () => {
+    expect(wf.permissions).toEqual({ contents: "read" });
+    for (const j of Object.values(wf.jobs)) expect(j.permissions).toBeUndefined();
+  });
+
+  it("C4 reads no secret and calls only the public health URL", () => {
+    expect(text).not.toMatch(/secrets\.|RAILWAY_TOKEN|railway /);
+    const vars = [...text.matchAll(/\$\{\{\s*vars\.(\w+)\s*\}\}/g)].map((m) => m[1]);
+    expect(new Set(vars)).toEqual(new Set(["WEB_PUBLIC_URL", "RACE_SERVER_PUBLIC_URL"]));
+    const all = job.steps.map((s) => s.run ?? "").join("\n");
+    expect(all).not.toMatch(/curl|wget|https?:\/\//);
   });
 });

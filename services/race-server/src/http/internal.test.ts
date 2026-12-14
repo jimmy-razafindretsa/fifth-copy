@@ -20,6 +20,7 @@ import { desksKey, membersKey, nonceKey, roomKey } from "../rooms/keys";
 import { ROOM_SEATS } from "../rooms/registry";
 import { connectRedis, fixtureWebApi } from "../testing/harness";
 import { internalRoutes, MAX_INTERNAL_BODY_BYTES } from "./internal";
+import { logLine } from "../testing/logs";
 
 // Over real HTTP and real Redis. The vector's lobby id (`lob_test`) and nonce are fixed, so their keys
 // are deleted before and after each test; its secret is the vector's, not the worktree's. Every other
@@ -628,9 +629,10 @@ describe("POST /internal/rooms/shared (#65 C2, C4)", () => {
     }
     await answer(await postSigned(base, sharedBody([u.a, u.b]), SHARED));
     await postSigned(base, sharedBody([u.a, u.a]), SHARED);
+    // A refused call (4xx) is a warn (#1007 C3): an invalid payload.
     expect(lines.map((line) => JSON.parse(line))).toEqual([
-      { level: "info", msg: "internal", path: SHARED, status: 200, outcome: "ok" },
-      { level: "info", msg: "internal", path: SHARED, status: 400, outcome: "bad-body" },
+      logLine("info", "internal", { path: SHARED, status: 200, outcome: "ok" }),
+      logLine("warn", "internal", { path: SHARED, status: 400, outcome: "bad-body" }),
     ]);
   });
 

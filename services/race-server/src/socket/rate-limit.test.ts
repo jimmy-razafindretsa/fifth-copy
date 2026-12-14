@@ -29,6 +29,7 @@ import {
   type GuardedSocket,
   type RateLimitDeps,
 } from "./rate-limit";
+import { captureLogs } from "../testing/logs";
 
 // #207 C2: per-socket rate limits and the payload cap on the race server's client events, over
 // real Redis (the worktree's REDIS_URL) and the harness's fake clock.
@@ -43,22 +44,12 @@ afterEach(async () => {
 const TEXT = "abcdefghijklmnopqrstuvwxyzabcdefghij"; // 36 characters: room for 30 one-key batches.
 const settle = () => new Promise((r) => setTimeout(r, 200));
 
-/** Log lines the server printed (JSON on console.log) with this `msg`. */
-function logLines(spy: { mock: { calls: unknown[][] } }, msg: string) {
-  return spy.mock.calls
-    .map(([line]) => {
-      try {
-        return JSON.parse(String(line)) as Record<string, unknown>;
-      } catch {
-        return null;
-      }
-    })
-    .filter((l) => l?.msg === msg);
-}
+/** Log lines the server printed with this `msg`. */
+const logLines = (logs: ReturnType<typeof captureLogs>, msg: string) => logs.byMsg(msg);
 
 describe("race server rate limits (C2, real Redis)", () => {
   it("30 keys batches in one fake second: the excess is rejected, the desk counts only the accepted ones, the socket is cut", async () => {
-    const log = vi.spyOn(console, "log");
+    const log = captureLogs();
     const race = await startedRace(process.env.REDIS_URL, { players: 2, text: TEXT });
     booted = race.booted;
     const [, typist] = race.racers;
@@ -82,7 +73,18 @@ describe("race server rate limits (C2, real Redis)", () => {
     // One log line for the cut: socket id, lobby and count, never the payload.
     const cuts = logLines(log, "rate-limit disconnect");
     expect(cuts).toHaveLength(1);
-    expect(Object.keys(cuts[0]!).sort()).toEqual(["count", "level", "lobby", "msg", "socket"]);
+    expect(Object.keys(cuts[0]!).sort()).toEqual([
+      "count",
+      "level",
+      "lobby",
+      "msg",
+      "release",
+      "service",
+      "socket",
+      "time",
+    ]);
+    // A cut socket is a drop: warn (#1007 C3).
+    expect(cuts[0]!.level).toBe("warn");
     expect(cuts[0]).toMatchObject({ lobby: race.lobby, count: 3 });
   });
 
@@ -131,7 +133,7 @@ describe("race server rate limits (C2, real Redis)", () => {
   });
 
   it("disconnects a socket refused 3 times within 10 s; /health still answers", async () => {
-    const log = vi.spyOn(console, "log");
+    const log = captureLogs();
     const race = await startedRace(process.env.REDIS_URL, { players: 2, text: TEXT });
     booted = race.booted;
     const [, typist] = race.racers;
@@ -281,7 +283,12 @@ function fakeSocket(id = "sock_1") {
 const allow = () =>
   vi.fn<Limiter["limit"]>(async () => ({ ok: true, remaining: 1, retryAfterMs: 0 }));
 const guardOf = (limit: Limiter["limit"], extra: Partial<RateLimitDeps> = {}) =>
-  createSocketGuard({ limiter: { limit }, clock: createFakeClock(0), log: () => {}, ...extra });
+  createSocketGuard({
+    limiter: { limit },
+    clock: createFakeClock(0),
+    log: { warn: () => {} },
+    ...extra,
+  });
 const ID = { lobby: "lob_1", sub: "usr_1", role: "player" };
 const oversized = "x".repeat(MAX_PAYLOAD_BYTES + 1);
 
@@ -293,7 +300,9 @@ describe("createSocketGuard (unit)", () => {
     createSocketGuard({
       limiter,
       clock: createFakeClock(0),
-      log: (msg: string, fields: Record<string, unknown>) => lines.push({ msg, ...fields }),
+      log: {
+        warn: (msg: string, fields?: Record<string, unknown>) => lines.push({ msg, ...fields }),
+      },
     }).admit(socket, ID);
     for (let i = 0; i < 5; i++) send("keys", { v: PROTOCOL_VERSION, batch: [] });
     await settle();
@@ -360,7 +369,7 @@ describe("createSocketGuard (unit)", () => {
   it("refusals of one identity add up across its sockets and survive a reconnection", async () => {
     const limit = allow();
     const lines: unknown[] = [];
-    const guard = guardOf(limit, { log: (msg, f) => lines.push({ msg, ...f }) });
+    const guard = guardOf(limit, { log: { warn: (msg, f) => lines.push({ msg, ...f }) } });
     const a = fakeSocket("sock_a");
     const b = fakeSocket("sock_b");
     guard.admit(a.socket, ID);

@@ -38,6 +38,7 @@ import {
   traceKey,
   VOID_TTL_S,
 } from "./keys";
+import { logger } from "../logger";
 
 /** Period of `reconcile` (#204): fixed, it must not scale with `RACE_FAST_CLOCK`. */
 export const RECONCILE_MS = 60_000;
@@ -361,9 +362,6 @@ export type RoomRegistry = {
   /** In-process only (#704 drain): this process stops counting the room; Redis keeps it. */
   release(lobbyId: string): void;
 };
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 /** What a restart does to a room, by its stored phase (#204; #143's "Race again" reuses it). */
 const RECOVERY: Record<Phase, "keep" | "void"> = {
@@ -1035,11 +1033,11 @@ export function createRoomRegistry({
             }
             await voidRoom(lobbyId);
             done.voided.push(lobbyId);
-            log("room voided", { lobby: lobbyId, cause: "restart" });
+            logger.info("room voided", { lobby: lobbyId, cause: "restart" });
           });
         } catch (err) {
           // One corrupt room never stops the boot; it stays indexed for the next one.
-          log("rehydrate failed", { lobby: lobbyId, err: String(err) });
+          logger.error("rehydrate failed", { lobby: lobbyId, err });
         }
       }
       return done;
@@ -1050,7 +1048,7 @@ export function createRoomRegistry({
       const voidOrphan = async (lobbyId: string, raceId: string | undefined) => {
         await voidRoom(lobbyId);
         if (raceId) voided.push({ lobbyId, raceId });
-        log("room voided", { lobby: lobbyId, cause: "owner gone" });
+        logger.info("room voided", { lobby: lobbyId, cause: "owner gone" });
       };
       for (const lobbyId of [...foreign]) {
         await serial(lobbyId, async () => {

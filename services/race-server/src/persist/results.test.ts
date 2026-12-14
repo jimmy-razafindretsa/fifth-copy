@@ -43,6 +43,7 @@ import { deskBonusOf, type DeskState } from "../rooms/desks-state";
 import type { RaceEnded } from "../rooms/lifecycle";
 import { rankingFor } from "../rooms/ranking";
 import { buildResults, encodeTrace, sendResults, type EndedRoom } from "./results";
+import { captureLogs } from "../testing/logs";
 
 // #189 C1: one result per desk at race end, figures from the engine, gzip trace.
 
@@ -180,7 +181,7 @@ describe("buildResults (unit)", () => {
   });
 
   it("a trace over the wire bound is sent empty instead of blocking the race's results", () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     let seed = 7;
     const next = () => (seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31);
     const trace = Array.from({ length: 120_000 }, () => ({
@@ -258,7 +259,7 @@ describe("buildResults flags (#195 C3)", () => {
   });
 
   it("an oversized trace is analysed as applied, before it is sent empty", () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    captureLogs();
     const analyse = vi.fn<typeof analyseTrace>(() => []);
     const trace = Array.from({ length: 120_000 }, (_, i) => ({ t: i, key: "x" }));
     const [request] = buildResults(

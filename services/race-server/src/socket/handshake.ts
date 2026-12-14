@@ -10,6 +10,7 @@ import type { ResumeKeys } from "../players/resume-keys";
 import { mayRejoin, raceOn, seatsFull, watches, type RoomRegistry } from "../rooms/registry";
 import { verifyRaceToken } from "./race-token";
 import type { SpectatorSlots } from "./spectator-slots";
+import { logger } from "../logger";
 
 export type HandshakeDeps = {
   secret: string;
@@ -87,8 +88,11 @@ export async function authenticateHandshake(
   return { ok: true, claims: verified.claims, resume };
 }
 
+/** An invalid handshake (bad token, other protocol version) is a `warn`; a refusal by room state stays `info`. */
 const refused = (reason: RejectReason) =>
-  console.log(JSON.stringify({ level: "info", msg: "handshake refused", reason }));
+  logger[reason === "bad-token" || reason === "version" ? "warn" : "info"]("handshake refused", {
+    reason,
+  });
 
 /**
  * Takes a spectator slot of the socket's room (#616), the write `authenticateHandshake` never does.

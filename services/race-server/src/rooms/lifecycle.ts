@@ -19,6 +19,7 @@ import type { Durations } from "./durations";
 import { rankingFor, type RankedState } from "./ranking";
 import type { BotSeat } from "./bot-driver";
 import type { RaceDesk, RoomRegistry, RoomState } from "./registry";
+import { logger } from "../logger";
 
 /** The room broadcasts the lifecycle sends; implemented by the socket edge with `io.to(room)`. */
 type RoomEvents = Pick<
@@ -130,9 +131,6 @@ export function awaited(desk: RaceDesk, connected: boolean): boolean {
 
 /** Bound on the web start call (card #166); the room's queue waits for it. */
 export const START_TIMEOUT_MS = 5_000;
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 /**
  * The room's phase transitions and clock (ADR 0006, 0008; ARCHITECTURE 7.1): `waiting ->
@@ -260,7 +258,7 @@ export function createLifecycle({
   }
 
   const autoLog = (lobbyId: string, outcome: string) =>
-    log("auto-start", { lobby: lobbyId, outcome });
+    logger.info("auto-start", { lobby: lobbyId, outcome });
 
   /** One timer for the room's automatic start at `when` (server ms epoch). */
   function armAuto(lobbyId: string, when: number) {
@@ -270,7 +268,7 @@ export function createLifecycle({
       scheduler.setTimeout(() => {
         autoTimers.delete(lobbyId);
         fireAuto(lobbyId).catch((err: unknown) =>
-          log("auto-start failed", { lobby: lobbyId, err: String(err) }),
+          logger.error("auto-start failed", { lobby: lobbyId, err }),
         );
       }, when - clock.now()),
     );
@@ -297,7 +295,7 @@ export function createLifecycle({
       try {
         result = await begin(lobbyId, "room");
       } catch (err) {
-        log("start", { lobby: lobbyId, outcome: "start-failed", cause: String(err) });
+        logger.error("start", { lobby: lobbyId, outcome: "start-failed", cause: err });
         result = { ok: false, error: "start-failed" } as const;
       }
       if (result.ok) return autoLog(lobbyId, "ok");
@@ -330,9 +328,7 @@ export function createLifecycle({
 
   function at(lobbyId: string, when: number, fn: () => Promise<void>) {
     const handle = scheduler.setTimeout(() => {
-      fn().catch((err: unknown) =>
-        log("lifecycle timer failed", { lobby: lobbyId, err: String(err) }),
-      );
+      fn().catch((err: unknown) => logger.error("lifecycle timer failed", { lobby: lobbyId, err }));
     }, when - clock.now());
     timers.set(lobbyId, [...(timers.get(lobbyId) ?? []), handle]);
   }
@@ -367,13 +363,13 @@ export function createLifecycle({
     try {
       onClosed(lobbyId);
     } catch (err) {
-      log("onClosed failed", { lobby: lobbyId, err: String(err) });
+      logger.error("onClosed failed", { lobby: lobbyId, err });
     }
     emit(lobbyId, "ended", { v: PROTOCOL_VERSION, raceId, reason: "void", ranking: [] });
-    log("ended", { lobby: lobbyId, reason: "void", desks: 0 });
+    logger.info("ended", { lobby: lobbyId, reason: "void", desks: 0 });
     await registry
       .voidRoom(lobbyId, live?.desks ?? [])
-      .catch((err: unknown) => log("void cleanup failed", { lobby: lobbyId, err: String(err) }));
+      .catch((err: unknown) => logger.error("void cleanup failed", { lobby: lobbyId, err }));
     try {
       onRaceEnded({
         lobbyId,
@@ -384,7 +380,7 @@ export function createLifecycle({
         elapsedMs: elapsed,
       });
     } catch (err) {
-      log("onRaceEnded failed", { lobby: lobbyId, err: String(err) });
+      logger.error("onRaceEnded failed", { lobby: lobbyId, err });
     }
   }
 
@@ -416,7 +412,7 @@ export function createLifecycle({
     at(lobbyId, race.t0, () => goRunning(lobbyId, race.raceId));
     at(lobbyId, endAt, () => lifecycle.endRace(lobbyId, "timer"));
     emit(lobbyId, "countdown", { v: PROTOCOL_VERSION, race });
-    log("countdown", { lobby: lobbyId, outcome, late });
+    logger.info("countdown", { lobby: lobbyId, outcome, late });
   }
 
   /** One try of the barrier's decision. The barrier is kept until the release is written. */
@@ -462,13 +458,15 @@ export function createLifecycle({
       await settle(lobbyId, load, limit);
     } catch (err) {
       if (loads.get(lobbyId) !== load) throw err;
-      log("loading", { lobby: lobbyId, outcome: "retry", err: String(err) });
+      logger.warn("loading", { lobby: lobbyId, outcome: "retry", err });
       if (load.retry) scheduler.clear(load.retry);
       load.retry = scheduler.setTimeout(
         () =>
           void registry
             .withRoom(lobbyId, () => decide(lobbyId, false))
-            .catch((e: unknown) => log("loading retry failed", { lobby: lobbyId, err: String(e) })),
+            .catch((e: unknown) =>
+              logger.error("loading retry failed", { lobby: lobbyId, err: e }),
+            ),
         durations.LOAD_RETRY_MS,
       );
     }
@@ -515,7 +513,7 @@ export function createLifecycle({
       text = response.text;
     } catch (err) {
       // The outcome only, never a body (it may carry the text or a web error page).
-      log("start", { lobby: lobbyId, outcome: "start-failed", cause: (err as Error).message });
+      logger.error("start", { lobby: lobbyId, outcome: "start-failed", cause: err });
       return { ok: false, error: "start-failed" } as const;
     }
 
@@ -536,7 +534,7 @@ export function createLifecycle({
       try {
         onRestart(lobbyId);
       } catch (err) {
-        log("onRestart failed", { lobby: lobbyId, err: String(err) });
+        logger.error("onRestart failed", { lobby: lobbyId, err });
       }
     }
     // `startRace` deletes the stored instant; its timer goes here. `loading` supersedes it.
@@ -559,16 +557,14 @@ export function createLifecycle({
         () =>
           void registry
             .withRoom(lobbyId, () => decide(lobbyId, true))
-            .catch((err: unknown) =>
-              log("loading limit failed", { lobby: lobbyId, err: String(err) }),
-            ),
+            .catch((err: unknown) => logger.error("loading limit failed", { lobby: lobbyId, err })),
         loadingAt + durations.LOAD_LIMIT_MS - clock.now(),
       ),
     });
     const pending = pendingOf(lobbyId) ?? [];
     loads.get(lobbyId)!.sent = pending.join(",");
     emit(lobbyId, "loading", { v: PROTOCOL_VERSION, race, pending });
-    log("start", { lobby: lobbyId, outcome: "ok", desks: room.seated.length });
+    logger.info("start", { lobby: lobbyId, outcome: "ok", desks: room.seated.length });
     // Nobody to wait for (every human away): the countdown follows at once.
     if (pending.length === 0) await decide(lobbyId, false);
     return { ok: true, raceId } as const;
@@ -579,7 +575,7 @@ export function createLifecycle({
       registry
         .withRoom(lobbyId, () => begin(lobbyId, by))
         .catch((err: unknown) => {
-          log("start", { lobby: lobbyId, outcome: "start-failed", cause: String(err) });
+          logger.error("start", { lobby: lobbyId, outcome: "start-failed", cause: err });
           return { ok: false, error: "start-failed" } as const;
         }),
 
@@ -592,14 +588,12 @@ export function createLifecycle({
           load.ready.add(desk);
           await decide(lobbyId, false);
         })
-        .catch((err: unknown) => log("ready failed", { lobby: lobbyId, err: String(err) })),
+        .catch((err: unknown) => logger.error("ready failed", { lobby: lobbyId, err })),
 
     reviewLoading: (lobbyId) =>
       registry
         .withRoom(lobbyId, () => decide(lobbyId, false))
-        .catch((err: unknown) =>
-          log("loading review failed", { lobby: lobbyId, err: String(err) }),
-        ),
+        .catch((err: unknown) => logger.error("loading review failed", { lobby: lobbyId, err })),
 
     away: (lobbyId, userId) => {
       const load = loads.get(lobbyId);
@@ -614,7 +608,7 @@ export function createLifecycle({
     reviewAutoStart: (lobbyId) =>
       registry
         .withRoom(lobbyId, () => review(lobbyId))
-        .catch((err: unknown) => log("auto-start failed", { lobby: lobbyId, err: String(err) })),
+        .catch((err: unknown) => logger.error("auto-start failed", { lobby: lobbyId, err })),
 
     endRace: (lobbyId, reason) =>
       registry.withRoom(lobbyId, async () => {
@@ -632,7 +626,7 @@ export function createLifecycle({
         try {
           await onEnding(lobbyId);
         } catch (err) {
-          log("onEnding failed", { lobby: lobbyId, err: String(err) });
+          logger.error("onEnding failed", { lobby: lobbyId, err });
         }
         const ranking = rankingFor(
           room.desks ?? room.seated,
@@ -645,10 +639,10 @@ export function createLifecycle({
         try {
           onEnded(lobbyId);
         } catch (err) {
-          log("onEnded failed", { lobby: lobbyId, err: String(err) });
+          logger.error("onEnded failed", { lobby: lobbyId, err });
         }
         emit(lobbyId, "ended", { v: PROTOCOL_VERSION, raceId: race.raceId, reason, ranking });
-        log("ended", { lobby: lobbyId, reason, desks: ranking.length });
+        logger.info("ended", { lobby: lobbyId, reason, desks: ranking.length });
         try {
           onRaceEnded({
             lobbyId,
@@ -659,7 +653,7 @@ export function createLifecycle({
             elapsedMs: elapsed,
           });
         } catch (err) {
-          log("onRaceEnded failed", { lobby: lobbyId, err: String(err) });
+          logger.error("onRaceEnded failed", { lobby: lobbyId, err });
         }
       }),
 

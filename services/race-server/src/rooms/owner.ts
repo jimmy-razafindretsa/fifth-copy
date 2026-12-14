@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Redis } from "ioredis";
 import type { Scheduler, TimerHandle } from "../clock";
 import { instanceKey } from "./keys";
+import { logger } from "../logger";
 
 /** Lifetime of a process's lease (#704); a killed process's rooms are orphaned this long at most. */
 export const LEASE_TTL_MS = 30_000;
@@ -38,11 +39,7 @@ export function createOwnerLease({
     timer = scheduler.setTimeout(() => {
       if (stopped) return;
       refresh();
-      write().catch((err: unknown) =>
-        console.log(
-          JSON.stringify({ level: "info", msg: "lease refresh failed", err: String(err) }),
-        ),
-      );
+      write().catch((err: unknown) => logger.error("lease refresh failed", { err }));
     }, LEASE_REFRESH_MS);
   };
   return {

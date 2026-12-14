@@ -34,6 +34,7 @@ import { createHandshakeMiddleware, type HandshakeDeps } from "./handshake";
 import { createSocketGuard } from "./rate-limit";
 import { audience, deskRoom, lobbyRoom } from "./rooms";
 import { attachSpectator } from "./spectator";
+import { logger } from "../logger";
 
 /**
  * Per-socket state: `claims` and `resume` (the handshake carried the user's own resume key, #178)
@@ -66,9 +67,6 @@ export type RacePort = {
 
 export type RaceIo = Server<ClientToServerEvents, ServerToClientEvents, object, SocketData>;
 type RaceSocket = Socket<ClientToServerEvents, ServerToClientEvents, object, SocketData>;
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 /**
  * The room's network edge (ADR 0006, ARCHITECTURE 7.1). Room rules stay in the registry: on connect
@@ -156,7 +154,7 @@ export function attachSocketServer(
     });
     return now;
   }
-  const guard = createSocketGuard({ limiter: deps.limiter, clock: deps.clock, log });
+  const guard = createSocketGuard({ limiter: deps.limiter, clock: deps.clock, log: logger });
 
   io.on("connection", (socket: RaceSocket) => {
     const { lobby, sub, name, role, avatar } = socket.data.claims;
@@ -207,14 +205,14 @@ export function attachSocketServer(
           });
         }
         io.to(everyone).emit("roster", { v: PROTOCOL_VERSION, members: joined.members });
-        log("joined", { lobby, desk: joined.desk, members: joined.members.length });
+        logger.info("joined", { lobby, desk: joined.desk, members: joined.members.length });
         // A user back during the loading is awaited again (#926): the room hears the new pending.
         if (now?.phase === "loading") void lifecycle.reviewLoading(lobby);
         // Eligibility is the lifecycle's one decision (#814); the edge only asks for a review.
         void lifecycle.reviewAutoStart(lobby);
       })
       .catch(() => {
-        log("join failed", { lobby });
+        logger.error("join failed", { lobby });
         socket.disconnect(true);
       });
 
@@ -224,14 +222,15 @@ export function attachSocketServer(
       const reply = typeof ack === "function" ? (ack as (a: HostSettingsAck) => void) : () => {};
       const parsed = hostSettingsSchema.safeParse(raw);
       if (!parsed.success) {
-        log("settings", { lobby, outcome: "invalid" });
+        logger.warn("settings", { lobby, outcome: "invalid" });
         return reply({ ok: false, error: "invalid" });
       }
-      // Keys only, never values: the strict patch schema bounds them to known setting names.
-      const keys = Object.keys(parsed.data.patch);
+      // Keys only, never values: the strict patch schema bounds them to known setting names. One
+      // comma-separated string, since a log field is a flat scalar (ADR 0028).
+      const keys = Object.keys(parsed.data.patch).join(",");
       registry.updateSettings(lobby, sub, parsed.data.patch, { name, avatar }).then(
         async (result) => {
-          log("settings", { lobby, outcome: result.ok ? "ok" : result.reason, keys });
+          logger.info("settings", { lobby, outcome: result.ok ? "ok" : result.reason, keys });
           if (!result.ok) return reply({ ok: false, error: result.reason });
           // The host gave up its desk or took one again (#876): each of its sockets here gets a new
           // `welcome` (its desk or none, its resume key) before the room hears the change.
@@ -259,7 +258,7 @@ export function attachSocketServer(
           reply({ ok: true, settings: result.settings });
         },
         // No wire code for a Redis failure: no ack, no broadcast; the client times out.
-        () => log("settings failed", { lobby, keys }),
+        () => logger.error("settings failed", { lobby, keys }),
       );
     });
 
@@ -269,7 +268,7 @@ export function attachSocketServer(
       const reply = typeof ack === "function" ? (ack as (a: HostStartAck) => void) : () => {};
       if (!hostStartSchema.safeParse(raw).success) {
         // No wire code for a malformed start: no ack, the client times out.
-        return log("start", { lobby, outcome: "invalid" });
+        return logger.warn("start", { lobby, outcome: "invalid" });
       }
       void lifecycle.start(lobby, { sub, role }).then(reply);
     });
@@ -282,12 +281,12 @@ export function attachSocketServer(
     socket.on("host:kick", (raw: unknown, ack: unknown) => {
       const reply = typeof ack === "function" ? (ack as (a: HostKickAck) => void) : () => {};
       const parsed = hostKickSchema.safeParse(raw);
-      if (!parsed.success) return log("kick", { lobby, outcome: "invalid" });
+      if (!parsed.success) return logger.warn("kick", { lobby, outcome: "invalid" });
       const { desk } = parsed.data;
       registry
         .kick(lobby, sub, desk)
         .then(async (result) => {
-          log("kick", { lobby, desk, outcome: result.ok ? "ok" : result.reason });
+          logger.info("kick", { lobby, desk, outcome: result.ok ? "ok" : result.reason });
           if (!result.ok) {
             return reply({
               ok: false,
@@ -306,7 +305,7 @@ export function attachSocketServer(
           void lifecycle.reviewAutoStart(lobby);
         })
         // No wire code for a Redis failure: no ack; the client times out.
-        .catch(() => log("kick failed", { lobby, desk }));
+        .catch(() => logger.error("kick failed", { lobby, desk }));
     });
 
     // Keystrokes (#173, ADR 0006 point 3): parsed here, applied by the runtime only. A malformed
@@ -323,7 +322,7 @@ export function attachSocketServer(
       if (result.terminal) {
         lifecycle
           .onDeskTerminal(lobby)
-          .catch((err: unknown) => log("desk terminal failed", { lobby, err: String(err) }));
+          .catch((err: unknown) => logger.error("desk terminal failed", { lobby, err }));
       }
     });
 
@@ -337,10 +336,10 @@ export function attachSocketServer(
       if (result.rejected) {
         return void socket.emit("rejected", { v: PROTOCOL_VERSION, reason: result.rejected });
       }
-      log("abandoned", { lobby, desk });
+      logger.info("abandoned", { lobby, desk });
       lifecycle
         .onDeskTerminal(lobby)
-        .catch((err: unknown) => log("desk terminal failed", { lobby, err: String(err) }));
+        .catch((err: unknown) => logger.error("desk terminal failed", { lobby, err }));
     });
 
     // Bonus play (#190, ADR 0006, 0016): the desk is the socket's seat, the card the one the server
@@ -357,7 +356,7 @@ export function attachSocketServer(
       if (result.terminal) {
         lifecycle
           .onDeskTerminal(lobby)
-          .catch((err: unknown) => log("desk terminal failed", { lobby, err: String(err) }));
+          .catch((err: unknown) => logger.error("desk terminal failed", { lobby, err }));
       }
     });
 
@@ -383,7 +382,7 @@ export function attachSocketServer(
           if (socket.data.removed) return;
           const leave = async () => {
             const { members, closed: roomClosed } = await leaveRoom(leaveDeps, lobby, sub);
-            log("left", { lobby, members: members.length, closed: roomClosed });
+            logger.info("left", { lobby, members: members.length, closed: roomClosed });
             // A closed room's timers went with `onRoomClosed`; nothing is told to an empty room.
             if (!roomClosed) void lifecycle.reviewAutoStart(lobby);
           };
@@ -399,7 +398,7 @@ export function attachSocketServer(
             return deps.lastLeave.defer(lobby, sub, leave);
           await leave();
         })
-        .catch(() => log("leave failed", { lobby }));
+        .catch(() => logger.error("leave failed", { lobby }));
     });
   });
 

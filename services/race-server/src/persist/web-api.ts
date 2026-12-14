@@ -14,6 +14,7 @@ import {
 } from "@fifth-copy/protocol";
 import type { Clock, Scheduler, TimerHandle } from "../clock";
 import { internalHeaders } from "../http/sign";
+import { logger } from "../logger";
 
 /**
  * The race server's port to the web app's internal API (ADR 0006 point 6). `createWebApi` is the HMAC
@@ -161,6 +162,7 @@ export function createWebApi({
   };
 }
 
+/** A failed call is a `warn`: the outbox retries it, and logs `outbox gave up` (error) at the end. */
 function log(path: string, status: number, outcome: "ok" | "failed") {
-  console.log(JSON.stringify({ level: "info", msg: "web-api", path, status, outcome }));
+  logger[outcome === "ok" ? "info" : "warn"]("web-api", { path, status, outcome });
 }

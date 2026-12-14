@@ -11,6 +11,7 @@ import {
 } from "@fifth-copy/protocol";
 import type { Limiter, LimitRule } from "@fifth-copy/limiter";
 import type { Clock } from "../clock";
+import type { Logger } from "../logger";
 
 /**
  * Prefix of the race server's limiter keys: `race:rl:<lobby>:<seat|spectator>:<sub>:<event>`
@@ -109,7 +110,8 @@ export type SocketIdentity = { lobby: string; sub: string; role: string };
 export type RateLimitDeps = {
   limiter: Limiter;
   clock: Clock;
-  log: (msg: string, fields: Record<string, unknown>) => void;
+  /** Every rate-limit line is a `warn` (a cut, a drop or the limiter unavailable). */
+  log: Pick<Logger, "warn">;
 };
 
 export type SocketGuard = {
@@ -186,7 +188,11 @@ export function createSocketGuard(deps: RateLimitDeps): SocketGuard {
       const self = t;
 
       if (self.sockets.size >= MAX_SOCKETS_PER_USER) {
-        deps.log("rate-limit socket cap", { socket: socket.id, lobby, sockets: self.sockets.size });
+        deps.log.warn("rate-limit socket cap", {
+          socket: socket.id,
+          lobby,
+          sockets: self.sockets.size,
+        });
         reject(socket);
         socket.disconnect(true);
         return false;
@@ -211,7 +217,7 @@ export function createSocketGuard(deps: RateLimitDeps): SocketGuard {
         self.refusals.push(at);
         prune(self.refusals, REFUSAL_WINDOW_MS, at);
         if (self.refusals.length < REFUSALS_TO_DISCONNECT) return;
-        deps.log("rate-limit disconnect", {
+        deps.log.warn("rate-limit disconnect", {
           socket: socket.id,
           lobby,
           count: self.refusals.length,
@@ -264,7 +270,7 @@ export function createSocketGuard(deps: RateLimitDeps): SocketGuard {
             settled();
             if (unavailableLogged) return;
             unavailableLogged = true;
-            deps.log("rate-limit unavailable", { socket: socket.id, lobby });
+            deps.log.warn("rate-limit unavailable", { socket: socket.id, lobby });
           },
         );
       });

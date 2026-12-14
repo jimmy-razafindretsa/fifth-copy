@@ -9,13 +9,12 @@ import { systemClock, systemScheduler } from "./clock";
 import { drainingTooShort, parseEnv } from "./env";
 import { createWebApi } from "./persist/web-api";
 import { createRedis } from "./redis/client";
-
-const log = (level: "info" | "warn", msg: string, fields: Record<string, unknown> = {}) =>
-  console.log(JSON.stringify({ level, msg, ...fields }));
+import { configureLogger, logger } from "./logger";
 
 const env = parseEnv();
+configureLogger({ release: env.RAILWAY_GIT_COMMIT_SHA ?? null, nodeEnv: env.NODE_ENV });
 if (drainingTooShort(env)) {
-  log("warn", "draining time below drain cap", {
+  logger.warn("draining time below drain cap", {
     drainingSeconds: env.RAILWAY_DEPLOYMENT_DRAINING_SECONDS,
     drainCapSeconds: env.RACE_DRAIN_CAP_S,
   });
@@ -35,7 +34,7 @@ const server = createRaceServer({
 });
 
 void server.listen(env.RACE_SERVER_PORT).then((port) => {
-  log("info", "race-server listening", { port });
+  logger.info("race-server listening", { port });
 });
 
 let stopping = false;
@@ -47,15 +46,15 @@ function exitAfterClose() {
 process.on("SIGTERM", () => {
   if (stopping) return;
   stopping = true;
-  log("info", "race-server draining", { signal: "SIGTERM", rooms: server.registry.count() });
+  logger.info("race-server draining", { signal: "SIGTERM", rooms: server.registry.count() });
   void server.drain(env.RACE_DRAIN_CAP_S * 1000).then((outcome) => {
-    log("info", "race-server drained", { outcome, rooms: server.registry.count() });
+    logger.info("race-server drained", { outcome, rooms: server.registry.count() });
     exitAfterClose();
   });
 });
 process.on("SIGINT", () => {
   if (stopping) return;
   stopping = true;
-  log("info", "race-server closing", { signal: "SIGINT", rooms: server.registry.count() });
+  logger.info("race-server closing", { signal: "SIGINT", rooms: server.registry.count() });
   exitAfterClose();
 });

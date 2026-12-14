@@ -1,5 +1,6 @@
 import type { RequestListener } from "node:http";
 import { createHealthHandler } from "../health";
+import { logger } from "../logger";
 
 /**
  * The race server's plain HTTP routes: `/internal/*` (HMAC) first, then GET /health (and its 404).
@@ -16,7 +17,7 @@ export function createHttpHandler(deps: {
         if (!handled) health(req, res);
       },
       () => {
-        console.error(JSON.stringify({ level: "error", msg: "internal route failed" }));
+        logger.error("internal route failed");
         if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: "internal" }));
       },

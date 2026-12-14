@@ -16,6 +16,7 @@ import {
   type Booted,
   type Client,
 } from "../testing/harness";
+import { captureLogs, logLine } from "../testing/logs";
 
 // #101: host-only settings updates over the wire (ADR 0006 point 4, 0009; ARCHITECTURE 7.1, 7.2).
 let t: Booted | undefined;
@@ -99,22 +100,16 @@ describe("host:settings applied by the host (C1)", () => {
   });
 
   it("logs the lobby, the outcome and the patched keys, never the values", async () => {
-    const lines: string[] = [];
-    vi.spyOn(console, "log").mockImplementation(
-      (...args: unknown[]) => void lines.push(args.map(String).join(" ")),
-    );
+    const logs = captureLogs();
     const { lobby, host } = await room();
     await send(host, { v: PROTOCOL_VERSION, patch: { practiceLetters: ["Ç"], wordCount: 437 } });
-    const parsed = lines.map((l) => JSON.parse(l) as Record<string, unknown>);
-    const line = parsed.find((l) => l.msg === "settings");
-    expect(line).toEqual({
-      level: "info",
-      msg: "settings",
-      lobby,
-      outcome: "ok",
-      keys: expect.any(Array),
-    });
-    expect((line?.keys as string[]).toSorted()).toEqual(["practiceLetters", "wordCount"]);
+    const parsed = logs.lines;
+    const line = logs.byMsg("settings")[0];
+    expect(line).toEqual(
+      logLine("info", "settings", { lobby, outcome: "ok", keys: expect.any(String) }),
+    );
+    // A flat scalar (ADR 0028): the patched keys, comma-separated.
+    expect((line?.keys as string).split(",").toSorted()).toEqual(["practiceLetters", "wordCount"]);
     // Field values, not raw substrings: a random `lob_<uuid>` can contain "437" (#619).
     const values = parsed.flatMap((l) =>
       Object.values(l).flatMap((v) => (Array.isArray(v) ? (v as unknown[]) : [v])),

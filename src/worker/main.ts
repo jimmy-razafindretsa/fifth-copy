@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { env } from "@/env";
 import { db } from "@/server/db";
-import { logger } from "@/server/logger";
+import { logger, setLogService } from "@/server/logger";
 import type { JobLogger } from "./job";
 import { createPgAdvisoryLocks } from "./locks";
 import { jobs } from "./registry";
@@ -55,6 +55,8 @@ export function runWorker({ scheduler, proc, close, log }: WorkerDeps): void {
 }
 
 function main() {
+  // ADR 0028: every line this process writes, from any module, says `service: "worker"`.
+  setLogService("worker");
   const locks = createPgAdvisoryLocks(env.DATABASE_URL);
   const log: JobLogger = { info: logger.info, error: logger.error };
   runWorker({

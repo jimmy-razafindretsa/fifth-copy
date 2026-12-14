@@ -1,10 +1,9 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
-import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GUEST_COOKIE, signGuestCookie } from "@/server/auth/guest-cookie";
-import { createWebLimit, WEB_LIMITER_PREFIX } from "@/server/limiter/core";
+import { createWebLimit } from "@/server/limiter/core";
 
 // #1009 C1-C3: POST /api/errors over the real logger, the real limiter core on the test Redis (with
 // a long timeout so a loaded machine cannot turn a refusal into a fail-open allow, ADR 0020 #741),
@@ -91,22 +90,21 @@ function post(
   );
 }
 
-let redis: Redis;
-beforeAll(async () => {
+beforeAll(() => {
   if (!redisUrl) throw new Error("REDIS_URL is not set: load the worktree .env (set -a; . ./.env)");
-  redis = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
-  await redis.connect();
   state.limit = createWebLimit({ url: redisUrl, nodeEnv: "test", timeoutMs: 10_000 });
 });
 afterAll(async () => {
-  const keys = await redis.keys(`${WEB_LIMITER_PREFIX}:rl:error-report:*`);
-  if (keys.length) await redis.del(...keys);
-  redis.disconnect();
+  // the budgets this run spent (shared db index)
+  const subjects = new Set(state.calls.map(([, subject]) => subject).concat(spent));
+  for (const subject of subjects) await state.limit.clear("error-report", subject);
   state.limit.close();
 });
+const spent: string[] = [];
 beforeEach(() => {
   ip = freshIp();
   state.jar.clear();
+  spent.push(...state.calls.map(([, subject]) => subject));
   state.calls = [];
   lines = [];
   for (const method of ["debug", "info", "warn", "error"] as const) {
@@ -124,7 +122,7 @@ describe("C1 POST /api/errors", () => {
     expect(res.status).toBe(204);
     expect(await res.text()).toBe("");
     expect(reports()).toHaveLength(1);
-    const [{ method, line }] = reports();
+    const { method, line } = reports()[0]!;
     expect(method).toBe("error");
     expect(line).toEqual({
       level: "error",
@@ -138,8 +136,7 @@ describe("C1 POST /api/errors", () => {
   });
 
   it("accepts an unhandledrejection without a stack, and a charset on the content type", async () => {
-    const { stack: _stack, ...rest } = VALID;
-    const body = { ...rest, kind: "unhandledrejection", screen: "/" };
+    const body = { kind: "unhandledrejection", name: "NonError", message: "x", screen: "/" };
     const res = await post(body, {
       headers: { "content-type": "application/json; charset=utf-8" },
     });

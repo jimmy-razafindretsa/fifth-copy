@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import {
+  createReportGate,
+  ERROR_REPORT_LIMITS,
+  reportFromErrorEvent,
+  reportFromRejection,
+  SCREEN_PATTERN,
+  screenOf,
+  type ErrorReport,
+} from "./error-report";
+
+// #1009 C4: the pure payload builder of the browser error reporter (ADR 0028).
+
+describe("screenOf", () => {
+  it("keeps only the first path segment", () => {
+    expect(screenOf("/lobby/ABCD")).toBe("/lobby");
+    expect(screenOf("/watch/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig")).toBe("/watch");
+    expect(screenOf("/invite/abc123/extra")).toBe("/invite");
+    expect(screenOf("/")).toBe("/");
+    expect(screenOf("")).toBe("/");
+  });
+
+  it("drops a query or fragment and lower-cases the segment", () => {
+    expect(screenOf("/Results?code=ABCD")).toBe("/results");
+    expect(screenOf("/race#seat")).toBe("/race");
+  });
+
+  it("never passes a segment the route's pattern would refuse", () => {
+    for (const path of ["/%41BCD", "/a b", `/${"x".repeat(33)}`, "/café", "//lobby"]) {
+      expect(screenOf(path)).toMatch(SCREEN_PATTERN);
+    }
+    expect(screenOf(`/${"x".repeat(33)}`)).toBe("/");
+    expect(screenOf("/%41BCD")).toBe("/");
+  });
+});
+
+describe("reportFromErrorEvent", () => {
+  it("maps an ErrorEvent's error and the pathname", () => {
+    const error = new TypeError("x is not a function");
+    const report = reportFromErrorEvent({ error, message: "Uncaught TypeError" }, "/lobby/ABCD");
+    expect(report).toEqual({
+      kind: "error",
+      name: "TypeError",
+      message: "x is not a function",
+      stack: error.stack?.slice(0, ERROR_REPORT_LIMITS.stack),
+      screen: "/lobby",
+    });
+  });
+
+  it("uses the event message when the event carries no error object (a cross-origin script)", () => {
+    expect(reportFromErrorEvent({ error: null, message: "Script error." }, "/")).toEqual({
+      kind: "error",
+      name: "Error",
+      message: "Script error.",
+      screen: "/",
+    });
+  });
+
+  it("cuts every string to the schema's limits", () => {
+    const error = new Error("m".repeat(1000));
+    error.name = "N".repeat(500);
+    error.stack = "s".repeat(5000);
+    const report = reportFromErrorEvent({ error }, "/race/x");
+    expect(report.name).toHaveLength(ERROR_REPORT_LIMITS.name);
+    expect(report.message).toHaveLength(ERROR_REPORT_LIMITS.message);
+    expect(report.stack).toHaveLength(ERROR_REPORT_LIMITS.stack);
+    expect(JSON.stringify(report).length).toBeLessThan(ERROR_REPORT_LIMITS.body);
+  });
+
+  it("cuts by UTF-16 code unit without leaving a lone surrogate", () => {
+    const report = reportFromErrorEvent({ error: new Error("a" + "\u{1F600}".repeat(400)) }, "/");
+    expect(report.message.length).toBeLessThanOrEqual(ERROR_REPORT_LIMITS.message);
+    expect(/[\uD800-\uDBFF]$/.test(report.message)).toBe(false);
+  });
+});
+
+describe("reportFromRejection", () => {
+  it("maps an Error reason", () => {
+    const report = reportFromRejection(new RangeError("too far"), "/watch/tok");
+    expect(report).toMatchObject({
+      kind: "unhandledrejection",
+      name: "RangeError",
+      message: "too far",
+      screen: "/watch",
+    });
+  });
+
+  it("gives NonError for a reason that is not an Error", () => {
+    expect(reportFromRejection("plain string", "/")).toEqual({
+      kind: "unhandledrejection",
+      name: "NonError",
+      message: "plain string",
+      screen: "/",
+    });
+    expect(reportFromRejection(undefined, "/").name).toBe("NonError");
+    expect(reportFromRejection({ code: 7 }, "/").message).toBe("[object Object]");
+  });
+
+  it("survives a reason whose string conversion throws", () => {
+    const hostile = {
+      toString() {
+        throw new Error("no");
+      },
+    };
+    expect(reportFromRejection(hostile, "/")).toMatchObject({ name: "NonError", message: "" });
+  });
+});
+
+describe("createReportGate", () => {
+  const report = (name: string, message: string): ErrorReport => ({
+    kind: "error",
+    name,
+    message,
+    screen: "/",
+  });
+
+  it("lets an identical name and message through once", () => {
+    const gate = createReportGate();
+    expect(gate(report("Error", "a"))).toBe(true);
+    expect(gate(report("Error", "a"))).toBe(false);
+    expect(gate({ ...report("Error", "a"), kind: "unhandledrejection" })).toBe(false);
+    expect(gate(report("Error", "b"))).toBe(true);
+    expect(gate(report("TypeError", "a"))).toBe(true);
+  });
+
+  it("lets at most five reports through", () => {
+    const gate = createReportGate();
+    const sent = Array.from({ length: 8 }, (_, i) => gate(report("Error", `m${i}`)));
+    expect(sent.filter(Boolean)).toHaveLength(ERROR_REPORT_LIMITS.perPage);
+    expect(ERROR_REPORT_LIMITS.perPage).toBe(5);
+  });
+});

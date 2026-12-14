@@ -1,7 +1,7 @@
 ---
 id: "0028"
 title: Structured JSON logs with PII redaction from the in-repo loggers, errors reported as log lines in Railway, no SDK
-status: proposed
+status: accepted
 category: architecture
 scope: ["src/server/logger.ts", "services/race-server/src/logger.ts", "src/instrumentation.ts", "src/app/api/errors/**", "src/worker/main.ts", "services/race-server/src/main.ts"]
 supersedes: []

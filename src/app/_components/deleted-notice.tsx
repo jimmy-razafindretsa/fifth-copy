@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Stamp } from "@/components/ui";
 import { catalogFor } from "@/i18n";
 import styles from "./deleted-notice.module.css";
@@ -7,7 +8,7 @@ import styles from "./deleted-notice.module.css";
  * after the action signed the viewer out. The merge stamp docket's recipe (a 7.4 docket pinned to the
  * bottom of the viewport, named by its stamp, never a dialog), in both languages, French first: the
  * locale cookie is gone with the rest. The ink stamp (neutral paperwork) carries the French headline and
- * the English second line; DISMISS is a link back to `/`, so the notice needs no client code.
+ * the English second line; DISMISS is a link back to `/` (no state of its own).
  */
 export function DeletedNotice() {
   const fr = catalogFor("fr").settings.delete.notice;
@@ -28,9 +29,14 @@ export function DeletedNotice() {
         {en.sentence}
       </p>
       <div className={styles.actions}>
-        <a href="/" className={styles.dismiss}>
-          <span lang="fr">{fr.dismiss}</span> · <span lang="en">{en.dismiss}</span>
-        </a>
+        <Link href="/" className={styles.dismiss}>
+          {/* one inline run: the flex link would drop the spaces around the dot */}
+          <span>
+            <span lang="fr">{fr.dismiss}</span>
+            {" · "}
+            <span lang="en">{en.dismiss}</span>
+          </span>
+        </Link>
       </div>
     </section>
   );

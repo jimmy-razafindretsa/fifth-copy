@@ -11,7 +11,6 @@ import { main, type DeleteDeps } from "./delete-user";
 
 // #81 C7: `scripts/delete-user.ts <username|id> --yes` runs deleteUser after scripts/db-guard.sh,
 // refuses without --yes and prints only the id. ADR 0003: DB-backed cases use the test database.
-// eslint-disable-next-line no-restricted-properties
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const ROOT = path.resolve(__dirname, "..");
 const TSX = path.join(ROOT, "node_modules/.bin/tsx");

@@ -44,6 +44,16 @@ export type Load = {
   slow: boolean;
 };
 
+/** The load of a server with nothing recorded (and `/health` without a registry). */
+export const EMPTY_LOAD: Load = {
+  sockets: 0,
+  spectators: 0,
+  tick: { p95Ms: 0, maxMs: 0, late: 0 },
+  redis: { p95Ms: 0, maxMs: 0 },
+  invalid: 0,
+  slow: false,
+};
+
 /** Everything the registry knows; `load()` is its public subset. */
 export type MetricsSnapshot = Load & {
   /** Live rooms (the registry's count). */

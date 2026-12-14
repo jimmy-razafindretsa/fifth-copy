@@ -10,4 +10,8 @@ import type { PurgeGuestsJobOptions } from "@/features/identity/jobs/purge-inact
  * `deletion-steps.ts` adds it here: purge-inactive-guests.test.ts fails until it does, and `deleteUser`
  * refuses to run without it (fail closed).
  */
-export const featureDeletionSteps: PurgeGuestsJobOptions["featureSteps"] = [...lobby, ...results, ...stats];
+export const featureDeletionSteps: PurgeGuestsJobOptions["featureSteps"] = [
+  ...lobby,
+  ...results,
+  ...stats,
+];

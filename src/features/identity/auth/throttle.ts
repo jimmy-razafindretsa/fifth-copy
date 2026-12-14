@@ -33,6 +33,11 @@ export function throttleAvatarUpload(viewerId: string): Promise<LimitVerdict> {
   return limit("avatar-upload", `user:${viewerId}`);
 }
 
+/** One "Delete my data" confirmation of this viewer (`delete-my-data`, 5 per 15 min, #81). */
+export function throttleDeleteMyData(viewerId: string): Promise<LimitVerdict> {
+  return limit("delete-my-data", `user:${viewerId}`);
+}
+
 /** Whole minutes until the budget frees up, at least 1. */
 export const retryMinutes = (retryAfterMs: number) => Math.max(1, Math.ceil(retryAfterMs / 60_000));
 

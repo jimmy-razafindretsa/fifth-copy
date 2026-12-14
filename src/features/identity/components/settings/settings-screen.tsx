@@ -2,7 +2,7 @@ import { getT } from "@/i18n";
 import type { Viewer } from "@/server/auth";
 import type { UpdatePreferences } from "../../actions/update-preferences";
 import type { Preferences } from "../../schema";
-import { AccountSection, type AccountAvatar } from "./account-section";
+import { AccountSection, type AccountAvatar, type AccountDeletion } from "./account-section";
 import { DailyGoal } from "./daily-goal";
 import { LanguagePicker } from "./language-picker";
 import { LayoutPicker } from "./layout-picker";
@@ -26,6 +26,7 @@ export async function SettingsDocket({
   initialStatus = {},
   idPrefix = "settings",
   avatar,
+  deletion,
   machineSpecimens,
 }: {
   viewer: Viewer | null;
@@ -36,6 +37,8 @@ export async function SettingsDocket({
   idPrefix?: string;
   /** The picture dialog's data (#60); absent on `/design` specimens. */
   avatar?: AccountAvatar;
+  /** The delete dialog's data (#81); absent on `/design` specimens. */
+  deletion?: AccountDeletion;
   /** The machine section's specimens, one per skin (#638), drawn by the route; absent on `/design`. */
   machineSpecimens?: MachineSpecimens;
 }) {
@@ -98,7 +101,13 @@ export async function SettingsDocket({
         action={action}
         initialStatus={initialStatus.goal}
       />
-      <AccountSection viewer={viewer} t={t} idPrefix={idPrefix} avatar={avatar} />
+      <AccountSection
+        viewer={viewer}
+        t={t}
+        idPrefix={idPrefix}
+        avatar={avatar}
+        deletion={deletion}
+      />
     </div>
   );
 }
@@ -112,12 +121,14 @@ export async function SettingsScreen({
   preferences,
   action,
   avatar,
+  deletion,
   machineSpecimens,
 }: {
   viewer: Viewer | null;
   preferences: Preferences;
   action: UpdatePreferences;
   avatar?: AccountAvatar;
+  deletion?: AccountDeletion;
   machineSpecimens?: MachineSpecimens;
 }) {
   const t = await getT();
@@ -134,6 +145,7 @@ export async function SettingsScreen({
           preferences={preferences}
           action={action}
           avatar={avatar}
+          deletion={deletion}
           machineSpecimens={machineSpecimens}
         />
       </div>

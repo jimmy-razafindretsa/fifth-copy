@@ -31,7 +31,8 @@ export type LimitAction =
   | "guest-create"
   | "avatar-view"
   | "spectator-link"
-  | "watch";
+  | "watch"
+  | "delete-my-data";
 
 /** Actions counted per (subject, room code) by `limit.code` (#699). */
 export type CodeAction = "join-by-code" | "mint-race-token-new-guest";
@@ -96,6 +97,9 @@ export const LIMITS = {
   // (`requestSubject()`), spent before the token is looked up, sized above a class behind one address.
   "spectator-link": { max: 20, windowMs: 60_000 },
   watch: { max: 120, windowMs: 60_000 },
+  // Delete my data (#81): one viewer's confirmations (`user:<id>`), spent before the typed word is
+  // checked, so the confirmation cannot be guessed at speed.
+  "delete-my-data": { max: 5, windowMs: 15 * 60_000 },
 } as const satisfies Record<LimitAction, LimitRule>;
 
 /** Prefix of the web app's limiter keys: `web:rl:<action>:<subjectKey(subject)>`. */

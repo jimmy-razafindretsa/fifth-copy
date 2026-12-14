@@ -3,6 +3,11 @@
 // component.
 // Registers the guest-merge steps (#56): RaceResult, RaceKeystrokes and the per-key daily stats (#312).
 import "./merge-steps";
+// Account deletion steps (#81): exported by ./deletion-steps, registered here (this index is a declared
+// side effect); deleteUser refuses to run without them.
+import { registerDeletionSteps } from "@/features/identity";
+import { deletionSteps } from "./deletion-steps";
+registerDeletionSteps(deletionSteps);
 export { startRace } from "./actions/start-race";
 export type { StartRaceResult } from "./actions/start-race";
 export { MAX_RESULTS_BODY_BYTES, persistRaceResults } from "./actions/persist-results";

@@ -1,0 +1,67 @@
+/*
+ * The final notice of "Delete my data" (#81; design bible 7.4 extension "Delete dialog"): the merge stamp
+ * docket's recipe (#57): a 7.4 docket (2px ink rule, paper ground, themed) `min(480px, 100% - 32px)` wide,
+ * pinned 16px above the bottom of the viewport and centred; the ink stamp in its own band, the slam
+ * clipped by it; one Courier Prime 15px row per language under dashed separators; DISMISS (the 7.1
+ * secondary recipe, as a link) under a 2px ink rule.
+ */
+
+@reference "../globals.css";
+
+.docket {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 16px;
+  z-index: 40;
+  width: min(480px, calc(100% - 32px));
+  margin-inline: auto;
+  border: 2px solid var(--color-fg);
+  border-radius: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+
+.stamp {
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  padding: 20px 12px;
+}
+
+.sentence {
+  @apply type-body;
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px dashed color-mix(in srgb, var(--color-fg) 30%, transparent);
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px;
+  border-top: 2px solid var(--color-fg);
+}
+
+.dismiss {
+  @apply type-label;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--color-fg);
+  color: var(--color-fg);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.dismiss:hover {
+  background: var(--color-surface);
+}
+
+.dismiss:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

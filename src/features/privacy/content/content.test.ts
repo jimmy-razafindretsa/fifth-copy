@@ -161,9 +161,10 @@ describe("privacy page: facts match docs/privacy (C3)", () => {
     // path 1 (now): through the teacher or the school office
     expect(fr).toMatch(/enseignant.*secrétariat/);
     expect(en).toMatch(/teacher.*school office/);
-    // path 2 (#81, not delivered yet): in the settings, in the future tense (owner decision 2026-11-02)
-    expect(fr).toMatch(/[Bb]ientôt.*réglages/);
-    expect(en).toMatch(/[Ss]oon.*settings/);
+    // path 2 (#81, delivered): in the settings, in the present tense
+    expect(fr).toMatch(/toi-même.*réglages/);
+    expect(en).toMatch(/yourself.*settings/);
+    expect(`${fr} ${en}`).not.toMatch(/[Bb]ientôt|[Ss]oon/);
     // what remains: backups age out in 14 days
     expect(fr).toContain("14 jours");
     expect(en).toContain("14 days");

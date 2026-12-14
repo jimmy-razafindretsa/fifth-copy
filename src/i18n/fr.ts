@@ -1011,6 +1011,30 @@ export const fr = {
       deleteData: "SUPPRIMER MES DONNÉES",
       soon: "Bientôt.",
     },
+    delete: {
+      form: "FORMULAIRE 1-D",
+      tag: "DÉFINITIF",
+      title: "SUPPRIMER MES DONNÉES ?",
+      body: "Tout ton dossier part : ton compte, tes courses, tes statistiques, tes médailles, tes réglages et ta photo. C'est définitif.",
+      confirmAccount: "TAPE TON NOM D'UTILISATEUR POUR CONFIRMER",
+      confirmGuest: "TAPE DELETE POUR CONFIRMER",
+      confirmHint: "Tape {word} exactement.",
+      cancel: "ANNULER",
+      submit: "SUPPRIMER POUR DE BON",
+      pending: "SUPPRESSION…",
+      errors: {
+        mismatch: "Ce n'est pas ce que le formulaire demande. Rien n'a été supprimé.",
+        unauthenticated: "Ta session est terminée. Reconnecte-toi, puis réessaie.",
+        failed: "Ton dossier n'a pas pu être supprimé. Rien n'est perdu. Réessaie.",
+        "rate-limited": "Trop d'essais. Rien n'est supprimé. Réessaie plus tard.",
+      },
+      notice: {
+        stamp: "DOSSIER SUPPRIMÉ",
+        sentence:
+          "Tes données ont été supprimées et ta session est fermée. Les copies de nos sauvegardes disparaissent d'ici 14 jours.",
+        dismiss: "FERMER",
+      },
+    },
     layoutPrompt: {
       form: "FORMULAIRE 1-K",
       tag: "PREMIÈRE COURSE",

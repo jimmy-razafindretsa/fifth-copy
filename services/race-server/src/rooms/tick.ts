@@ -4,6 +4,7 @@ import type { Clock, Scheduler, TimerHandle } from "../clock";
 import type { DesksState, RoomRuntime } from "./desks-state";
 import { collectSnapshot, diffRanks, raceElapsed } from "./live-rank";
 import { logger } from "../logger";
+import type { Metrics } from "../metrics";
 
 /** Snapshot period (ADR 0006 point 4: 10 Hz). */
 export const TICK_MS = 100;
@@ -54,6 +55,7 @@ export function createTicker({
   onTerminal,
   steps = [],
   onLost = () => {},
+  metrics,
 }: {
   desksState: DesksState;
   clock: Clock;
@@ -63,12 +65,19 @@ export function createTicker({
   steps?: readonly TickStep[];
   /** The room's keys are gone mid-race (#204); the loop is already stopped. */
   onLost?: (lobbyId: string, raceId: string) => void;
+  /**
+   * Health numbers (#422): each scheduled tick's interval and work time, each flush that reached
+   * Redis. Recorded synchronously in memory: no await and no Redis call on the tick path.
+   */
+  metrics?: Pick<Metrics, "tick" | "redisWrite" | "forget">;
 }): Ticker {
   type Loop = {
     handle: TimerHandle | null;
     ranks: number[];
     announced: Set<number>;
     probedAt: number;
+    /** When the previous scheduled tick ran (GO for the first): the interval's origin. */
+    tickedAt: number;
   };
   const loops = new Map<string, Loop>();
   const v = PROTOCOL_VERSION;
@@ -80,8 +89,11 @@ export function createTicker({
     if (!final) for (const step of steps) step(runtime, now);
     const probe = now - loop.probedAt >= LOST_PROBE_MS;
     if (probe) loop.probedAt = now;
+    // Only a flush with dirty desks or a probe due talks to Redis; the others are no sample.
+    const writes = probe || runtime.dirty.size > 0;
     desksState.flush(lobbyId, { probe }).then(
       ({ lost }) => {
+        if (writes) metrics?.redisWrite(clock.now() - now);
         if (!lost || loops.get(lobbyId) !== loop) return;
         stop(lobbyId);
         logger.error("room lost", { lobby: lobbyId });
@@ -116,10 +128,17 @@ export function createTicker({
       if (loops.get(lobbyId) !== loop) return;
       if (desksState.get(lobbyId)?.phase !== "running") return stop(lobbyId);
       schedule(lobbyId, loop);
+      const at = clock.now();
+      const intervalMs = at - loop.tickedAt;
+      loop.tickedAt = at;
       try {
         tick(lobbyId, loop, false);
       } catch (err) {
         logger.error("tick failed", { lobby: lobbyId, err });
+      }
+      // A tick that stopped its own loop (runtime gone, room lost) is not recorded.
+      if (loops.get(lobbyId) === loop) {
+        metrics?.tick(lobbyId, { intervalMs, workMs: clock.now() - at });
       }
     }, TICK_MS);
   }
@@ -128,6 +147,7 @@ export function createTicker({
     const loop = loops.get(lobbyId);
     if (loop?.handle) scheduler.clear(loop.handle);
     loops.delete(lobbyId);
+    metrics?.forget(lobbyId);
   }
 
   return {
@@ -141,6 +161,7 @@ export function createTicker({
         ranks: collectSnapshot(runtime, 0).snapshot.ranks,
         announced: new Set(),
         probedAt: clock.now(),
+        tickedAt: clock.now(),
       };
       loops.set(lobbyId, loop);
       schedule(lobbyId, loop);

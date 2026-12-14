@@ -37,9 +37,12 @@ export function attachSpectator(
     registry,
     clock,
     pending = () => null,
+    invalid = () => {},
   }: {
     registry: RoomRegistry;
     clock: Clock;
+    /** One inbound payload failed its schema (#422 `metrics.invalid`). */
+    invalid?: () => void;
     /** The desks the loading room awaits (#926, `welcome.pending`), else `null`. */
     pending?: (lobbyId: string) => number[] | null;
   },
@@ -87,7 +90,7 @@ export function attachSpectator(
     });
 
   const refuse = (schema: { safeParse(raw: unknown): { success: boolean } }) => (raw: unknown) => {
-    if (!schema.safeParse(raw).success) return;
+    if (!schema.safeParse(raw).success) return invalid();
     socket.emit("rejected", { v: PROTOCOL_VERSION, reason: "spectator" });
   };
   socket.on("keys", refuse(keysSchema));
@@ -96,13 +99,17 @@ export function attachSpectator(
 
   // Answered through the ack only; a malformed request gets none, as on the seated edge.
   socket.on("host:start", (raw: unknown, ack: unknown) => {
-    if (typeof ack !== "function" || !hostStartSchema.safeParse(raw).success) return;
+    if (!hostStartSchema.safeParse(raw).success) return invalid();
+    if (typeof ack !== "function") return;
     (ack as (a: HostStartAck) => void)({ ok: false, error: "not-host" });
   });
   socket.on("host:settings", (raw: unknown, ack: unknown) => {
     if (typeof ack !== "function") return;
     const reply = ack as (a: HostSettingsAck) => void;
-    if (!hostSettingsSchema.safeParse(raw).success) return reply({ ok: false, error: "invalid" });
+    if (!hostSettingsSchema.safeParse(raw).success) {
+      invalid();
+      return reply({ ok: false, error: "invalid" });
+    }
     reply({ ok: false, error: "not-host" });
   });
 }

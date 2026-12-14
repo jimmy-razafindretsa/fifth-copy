@@ -43,6 +43,7 @@ import {
   type SpectatorSlots,
 } from "./socket/spectator-slots";
 import { logger } from "./logger";
+import { createMetrics, type Metrics } from "./metrics";
 
 export type RaceServer = {
   httpServer: HttpServer;
@@ -59,6 +60,8 @@ export type RaceServer = {
   spectators: SpectatorSlots;
   /** The bots' drivers of the running rooms (#366). */
   bots: BotDrivers;
+  /** The process's health numbers (#422): `/health` `load` and the `metrics` log line. */
+  metrics: Metrics;
   /**
    * Rehydrates the rooms of the previous process (#204) before it binds, then starts the count
    * reconciliation; resolves with the bound port (pass 0 for an ephemeral one in tests).
@@ -128,6 +131,8 @@ export function createRaceServer({
   // Live race (#173): desks' runtime, 10 Hz tick, keystroke ingestion; started at GO, ended with
   // the race, dropped after `onRaceEnded` (persistence reads the traces, #189) or on room close.
   const desksState = createDesksState({ redis });
+  // Health numbers (#422): fed by the tick, the socket edge and the desks flush; read by /health.
+  const metrics = createMetrics({ clock, scheduler });
   const roomEvent = (lobbyId: string, event: RaceEvent) =>
     void to(audience(lobbyId))?.emit("event", event);
   // Presence (#178): line cut and resume of the desks, resume keys in Redis, grace on the scheduler.
@@ -167,6 +172,7 @@ export function createRaceServer({
     },
     onTerminal: (lobbyId) => void lifecycle.onDeskTerminal(lobbyId).catch(() => undefined),
     steps: [idle.step, bonuses.step],
+    metrics,
     // Redis loss mid-race (#204): the room is voided in process.
     onLost: (lobbyId, raceId) =>
       void lifecycle
@@ -388,6 +394,7 @@ export function createRaceServer({
         rooms: () => registry.count(),
         draining: () => draining,
         commit: env.RAILWAY_GIT_COMMIT_SHA ?? null,
+        load: metrics.load,
       },
       internal: createInternalHandler({
         registry,
@@ -427,8 +434,19 @@ export function createRaceServer({
     onLobbyClosed: closeLobby,
     onNewHost,
     lastLeave,
+    metrics,
   });
   sockets.io = io;
+  // Read at call time: the live rooms and this process's open sockets by role.
+  metrics.sockets(() => {
+    let typists = 0;
+    let spectating = 0;
+    for (const socket of io.of("/").sockets.values()) {
+      if (socket.data.claims.role === "spectator") spectating += 1;
+      else typists += 1;
+    }
+    return { rooms: registry.count(), sockets: typists, spectators: spectating };
+  });
 
   return {
     httpServer,
@@ -440,6 +458,7 @@ export function createRaceServer({
     presence,
     spectators,
     bots,
+    metrics,
     instanceId: lease.id,
     listen: async (port, host) => {
       if (recovery) {
@@ -489,6 +508,7 @@ export function createRaceServer({
       lastLeave.close();
       bots.close();
       ticker.close();
+      metrics.close();
       outbox.close();
       await new Promise<void>((resolve) => void io.close(() => resolve()));
       await redis.quit().catch(() => undefined);

@@ -35,6 +35,7 @@ import { createSocketGuard } from "./rate-limit";
 import { audience, deskRoom, lobbyRoom } from "./rooms";
 import { attachSpectator } from "./spectator";
 import { logger } from "../logger";
+import type { Metrics } from "../metrics";
 
 /**
  * Per-socket state: `claims` and `resume` (the handshake carried the user's own resume key, #178)
@@ -93,9 +94,12 @@ export function attachSocketServer(
     onNewHost: LeaveDeps["onNewHost"];
     /** The grace before the last human's leave closes a waiting room (#734: a reload keeps it). */
     lastLeave: LastLeave;
+    /** Health numbers (#422): every payload refused by a schema or by the guard is one `invalid`. */
+    metrics?: Pick<Metrics, "invalid">;
   },
 ): RaceIo {
   const { registry, lifecycle, race, presence } = deps;
+  const invalid = () => deps.metrics?.invalid();
   const leaveDeps: LeaveDeps = {
     registry,
     presence,
@@ -154,7 +158,12 @@ export function attachSocketServer(
     });
     return now;
   }
-  const guard = createSocketGuard({ limiter: deps.limiter, clock: deps.clock, log: logger });
+  const guard = createSocketGuard({
+    limiter: deps.limiter,
+    clock: deps.clock,
+    log: logger,
+    onRefused: invalid,
+  });
 
   io.on("connection", (socket: RaceSocket) => {
     const { lobby, sub, name, role, avatar } = socket.data.claims;
@@ -167,7 +176,7 @@ export function attachSocketServer(
     // Clock sync (#172): to the sender only, in any phase and any role. A malformed ping is dropped.
     socket.on("ping", (raw: unknown) => {
       const parsed = pingSchema.safeParse(raw);
-      if (!parsed.success) return;
+      if (!parsed.success) return invalid();
       socket.emit("pong", {
         v: PROTOCOL_VERSION,
         sent: parsed.data.sent,
@@ -182,6 +191,7 @@ export function attachSocketServer(
         registry,
         clock: deps.clock,
         pending: lifecycle.pending,
+        invalid,
       });
     }
     // Two tabs of one user share a desk: presence counts the user's sockets on this process.
@@ -222,6 +232,7 @@ export function attachSocketServer(
       const reply = typeof ack === "function" ? (ack as (a: HostSettingsAck) => void) : () => {};
       const parsed = hostSettingsSchema.safeParse(raw);
       if (!parsed.success) {
+        invalid();
         logger.warn("settings", { lobby, outcome: "invalid" });
         return reply({ ok: false, error: "invalid" });
       }
@@ -267,6 +278,7 @@ export function attachSocketServer(
     socket.on("host:start", (raw: unknown, ack: unknown) => {
       const reply = typeof ack === "function" ? (ack as (a: HostStartAck) => void) : () => {};
       if (!hostStartSchema.safeParse(raw).success) {
+        invalid();
         // No wire code for a malformed start: no ack, the client times out.
         return logger.warn("start", { lobby, outcome: "invalid" });
       }
@@ -281,7 +293,10 @@ export function attachSocketServer(
     socket.on("host:kick", (raw: unknown, ack: unknown) => {
       const reply = typeof ack === "function" ? (ack as (a: HostKickAck) => void) : () => {};
       const parsed = hostKickSchema.safeParse(raw);
-      if (!parsed.success) return logger.warn("kick", { lobby, outcome: "invalid" });
+      if (!parsed.success) {
+        invalid();
+        return logger.warn("kick", { lobby, outcome: "invalid" });
+      }
       const { desk } = parsed.data;
       registry
         .kick(lobby, sub, desk)
@@ -314,7 +329,8 @@ export function attachSocketServer(
     socket.on("keys", (raw: unknown) => {
       const parsed = keysSchema.safeParse(raw);
       const { desk } = socket.data;
-      if (!parsed.success || desk === undefined) return;
+      if (!parsed.success) return invalid();
+      if (desk === undefined) return;
       const result = race.ingest(lobby, desk, parsed.data.batch);
       if (result.rejected) {
         socket.emit("rejected", { v: PROTOCOL_VERSION, reason: result.rejected });
@@ -331,7 +347,8 @@ export function attachSocketServer(
     // or once the desk stopped typing, so a replay changes nothing. Rate limited per identity (#207).
     socket.on("abandon", (raw: unknown) => {
       const { desk } = socket.data;
-      if (!abandonSchema.safeParse(raw).success || desk === undefined) return;
+      if (!abandonSchema.safeParse(raw).success) return invalid();
+      if (desk === undefined) return;
       const result = race.abandon(lobby, desk);
       if (result.rejected) {
         return void socket.emit("rejected", { v: PROTOCOL_VERSION, reason: result.rejected });
@@ -348,7 +365,8 @@ export function attachSocketServer(
     // `rejected` to the sender and nothing broadcast. Rate limited per identity (#207).
     socket.on("bonus:play", (raw: unknown) => {
       const { desk } = socket.data;
-      if (!bonusPlaySchema.safeParse(raw).success || desk === undefined) return;
+      if (!bonusPlaySchema.safeParse(raw).success) return invalid();
+      if (desk === undefined) return;
       const result = race.playBonus(lobby, desk);
       if (result.rejected) {
         return void socket.emit("rejected", { v: PROTOCOL_VERSION, reason: result.rejected });
@@ -366,7 +384,8 @@ export function attachSocketServer(
     socket.on("ready", (raw: unknown) => {
       const parsed = readySchema.safeParse(raw);
       const { desk } = socket.data;
-      if (!parsed.success || desk === undefined) return;
+      if (!parsed.success) return invalid();
+      if (desk === undefined) return;
       void lifecycle.ready(lobby, desk, parsed.data.raceId);
     });
 

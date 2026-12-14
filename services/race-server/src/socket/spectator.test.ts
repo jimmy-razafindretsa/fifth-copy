@@ -404,3 +404,26 @@ describe("spectator cap (#616)", () => {
     expect(await connectError(over)).toBe("room-full");
   }, 15_000);
 });
+
+describe("health load from the socket edge (#422)", () => {
+  type Load = { sockets: number; spectators: number; invalid: number; slow: boolean };
+  const load = async (booted: Booted) =>
+    ((await (await fetch(`${booted.url}/health`)).json()) as { load: Load }).load;
+
+  it("counts typist and spectator sockets at call time and every payload refused by a schema", async () => {
+    const r = await room(2);
+    const watch = await r.spectate();
+    expect(await load(r.booted)).toMatchObject({ sockets: 2, spectators: 1, invalid: 0 });
+
+    const [, player] = r.seats;
+    player!.client.emit("keys", { v: PROTOCOL_VERSION, batch: "nope" } as never);
+    player!.client.emit("ping", { sent: "x" } as never);
+    watch.client.emit("keys", { v: PROTOCOL_VERSION } as never);
+    const live = () => r.booted.server.metrics.load();
+    await until(() => live().invalid === 3, 5_000, "3 invalid");
+
+    watch.client.disconnect();
+    await until(() => live().spectators === 0, 5_000, "spectator gone");
+    expect(await load(r.booted)).toMatchObject({ sockets: 2, invalid: 3, slow: false });
+  });
+});

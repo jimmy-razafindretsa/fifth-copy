@@ -7,6 +7,8 @@ import { logger } from "../logger";
 
 /** Snapshot period (ADR 0006 point 4: 10 Hz). */
 export const TICK_MS = 100;
+/** A tick is late when it fires more than this after the room's previous one (#422 metrics). */
+export const TICK_LATE_MS = 150;
 /** With nothing to flush, how often a running room's hash is checked for a Redis loss (#204). */
 export const LOST_PROBE_MS = 1_000;
 

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { envelopeSchema, PROTOCOL_VERSION } from "./index";
 
 describe("version", () => {
-  it("is 20 (#926: phase `loading`, `loading`/`readiness`/`ready`, `welcome.pending`)", () => {
-    expect(PROTOCOL_VERSION).toBe(21);
+  it("is 22 (#1008: the optional `x-fc-request-id` header on internal calls)", () => {
+    expect(PROTOCOL_VERSION).toBe(22);
   });
 
   it.each([

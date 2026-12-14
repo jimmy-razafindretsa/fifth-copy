@@ -24,6 +24,7 @@ import type { DeskState } from "../rooms/desks-state";
 import type { RaceEnded } from "../rooms/lifecycle";
 import { elapsedOf } from "../rooms/ranking";
 import type { RaceDesk } from "../rooms/registry";
+import type { SendContext } from "./outbox";
 import type { WebApi } from "./web-api";
 import { logger } from "../logger";
 
@@ -156,9 +157,9 @@ export function buildResults(
  */
 export const sendResults =
   (webApi: Pick<WebApi, "postResults">) =>
-  async (entry: unknown): Promise<boolean> => {
+  async (entry: unknown, context?: SendContext): Promise<boolean> => {
     const request = raceResultsRequestSchema.parse(entry);
-    const answer = await webApi.postResults(request);
+    const answer = await webApi.postResults(request, context);
     const persisted = new Set(answer.persisted);
     return answer.raceId === request.raceId && request.results.every((r) => persisted.has(r.desk));
   };

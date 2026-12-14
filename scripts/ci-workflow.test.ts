@@ -514,7 +514,10 @@ describe("uptime workflow has a room-health job (card #1010)", () => {
   type UptimeWorkflow = {
     on: Record<string, unknown>;
     permissions: Record<string, string>;
-    jobs: Record<string, Job & { name?: string; permissions?: unknown; "timeout-minutes"?: number }>;
+    jobs: Record<
+      string,
+      Job & { name?: string; permissions?: unknown; "timeout-minutes"?: number }
+    >;
   };
   const file = path.join(root, ".github/workflows/uptime.yml");
   const text = readFileSync(file, "utf8");

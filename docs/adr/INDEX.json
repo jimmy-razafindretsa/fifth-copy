@@ -466,6 +466,24 @@
       "supersededBy": [],
       "rule": "Another player's speed curve is read only from `RaceResult.wpmSeries` (at most 60 clean-WPM points, written once by the results filing route), only for a viewer with a `RaceResult` in that race or the race's host at race time (`Race.hostUserId`, never the lobby's current host), never for a flagged row, a bot gets a flat line at its stored clean WPM, and no other user's `RaceKeystrokes` is read at request time; the series is cleared by `stats.purge` 30 days after the result.",
       "file": "docs/adr/0027-race-speed-curves-privacy.md"
+    },
+    {
+      "id": "0028",
+      "title": "Structured JSON logs with PII redaction from the in-repo loggers, errors reported as log lines in Railway, no SDK",
+      "status": "accepted",
+      "category": "architecture",
+      "scope": [
+        "src/server/logger.ts",
+        "services/race-server/src/logger.ts",
+        "src/instrumentation.ts",
+        "src/app/api/errors/**",
+        "src/worker/main.ts",
+        "services/race-server/src/main.ts"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "rule": "Server code logs only through its container's in-repo logger (web and worker `src/server/logger.ts`, race server `services/race-server/src/logger.ts`) as one JSON line with level, time, msg, service and release plus flat scalar fields, never a forbidden field of this ADR (names, secrets, codes, tokens, IP, user agent, typed text, bodies, query strings); an unhandled error is one `error` line whose `msg` is `error.report`, with a `source`, browser errors arrive through the same-origin `/api/errors` route, and no logging package, error SDK or external log or error service is added without a new ADR.",
+      "file": "docs/adr/0028-logging-and-error-reporting.md"
     }
   ]
 }

@@ -37,7 +37,8 @@ cookie) or who prefers to ask:
    ```
    It runs `scripts/db-guard.sh` first, refuses without `--yes`, refuses when `AVATAR_DIR` is unset or not a
    directory, finds exactly one account (several matches: pass the id), refuses when that account has a stored
-   picture whose files are not under `AVATAR_DIR` (nothing is deleted), runs the same `deleteUser` core as the
+   picture whose files are not under `AVATAR_DIR` (nothing is deleted; `--avatar-files-gone` overrides this only
+   for an account whose files are known to be gone, such as one deleted again after a restore), runs the same `deleteUser` core as the
    settings action and prints only the deleted user id. Run from a local checkout, it cannot reach the avatar
    volume and stops before deleting anything.
 5. The person in charge keeps the printed id and the date in the private request record (never in this repo, an

@@ -181,6 +181,19 @@ describe.skipIf(!testDatabaseUrl)(
       rmSync(elsewhere, { recursive: true, force: true });
     });
 
+    it("--avatar-files-gone deletes an account whose picture files are already gone", async () => {
+      const user = await account("files-gone");
+      await db.user.update({ where: { id: user.id }, data: { avatarKey: `${user.id}/1` } });
+      const d = deps({
+        databaseUrl: testDatabaseUrl!,
+        avatarDir,
+        connect: (url: string) => createPrismaClient(url),
+      });
+      expect(await main([user.id, "--yes", "--avatar-files-gone"], d)).toBe(0);
+      expect(d.out).toEqual([user.id]);
+      expect(await db.user.count({ where: { id: user.id } })).toBe(0);
+    });
+
     it("an unknown account deletes nothing", async () => {
       const d = deps({
         databaseUrl: testDatabaseUrl!,

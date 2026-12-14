@@ -55,7 +55,8 @@ made after the chosen backup (up to 24 hours), so pick the newest backup taken b
    result; open a page that shows an avatar.
 7. **Deletions since the backup.** The restored data contains accounts deleted after the backup time. Delete them
    again before reopening: `scripts/delete-user.ts <id> --yes` for every `user.deleted` id since the backup's
-   date stamp ([backup-retention.md](../privacy/backup-retention.md), "A restore after deletions").
+   date stamp ([backup-retention.md](../privacy/backup-retention.md), "A restore after deletions"); add
+   `--avatar-files-gone` for an id it refuses because its picture files are already gone (avatars not restored).
 8. **Clean up within 14 days.** Once the restore is accepted, delete the old unmounted volume(s) (they hold
    personal data outside any schedule): project canvas > the unmounted volume > **Settings** > delete. Until then
    they are the rollback: to roll back, mount the old volume again in place of the restored one and deploy.

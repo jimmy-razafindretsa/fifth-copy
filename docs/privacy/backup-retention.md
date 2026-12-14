@@ -44,7 +44,9 @@ checked, then deleted the same day.
 A restore brings back accounts deleted after the backup was taken. Before the app reopens, the operator deletes
 them again: every deletion leaves one structured line `{ "event": "user.deleted", "userId": "<id>" }` (the web
 log for self-service, the operator's terminal for `scripts/delete-user.ts`, kept with the request record), and
-`scripts/delete-user.ts <id> --yes` is run for every id deleted after the backup's date stamp.
+`scripts/delete-user.ts <id> --yes` is run for every id deleted after the backup's date stamp. When only Postgres
+was restored, the avatar files of those accounts went with the first deletion: the script then refuses an
+account whose picture it cannot find, and the operator adds `--avatar-files-gone` for that id.
 
 ## How a deletion is confirmed purged
 

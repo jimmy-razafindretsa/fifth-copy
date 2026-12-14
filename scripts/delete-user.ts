@@ -7,8 +7,11 @@
  * same core as the settings action (`deleteUserWith`, src/features/identity/delete/delete-user.ts): every
  * feature's deletion step and the User row in one transaction, then its avatar files under AVATAR_DIR.
  * Refuses without `--yes`, and without AVATAR_DIR naming an existing directory (the web container's
- * avatar volume); an account with a stored picture must have its files there, or nothing is deleted. Prints only the deleted user id on stdout; the `user.deleted` record goes to
- * stderr as one JSON line (the same shape as the web app's log), never a name.
+ * avatar volume); an account with a stored picture must have its files there, or nothing is deleted,
+ * unless `--avatar-files-gone` says they are known to be gone (an account deleted again after a Postgres
+ * restore, docs/privacy/backup-retention.md: its files went with the first deletion). Prints only the
+ * deleted user id on stdout; the `user.deleted` record goes to stderr as one JSON line (the same shape as
+ * the web app's log), never a name.
  */
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
@@ -36,7 +39,7 @@ export type DeleteDeps = {
   printError: (line: string) => void;
 };
 
-const USAGE = "usage: scripts/delete-user.ts <username|id> --yes";
+const USAGE = "usage: scripts/delete-user.ts <username|id> --yes [--avatar-files-gone]";
 const FEATURES = fileURLToPath(new URL("../src/features", import.meta.url));
 
 export async function main(argv: readonly string[], deps: DeleteDeps): Promise<number> {
@@ -88,10 +91,13 @@ export async function main(argv: readonly string[], deps: DeleteDeps): Promise<n
       return 1;
     }
     const { id, avatarKey } = matches[0]!;
-    // A stored picture must be found under this root before anything is deleted.
-    if (avatarKey !== null && !isDirectory(path.join(deps.avatarDir, id))) {
+    // A stored picture must be found under this root before anything is deleted, unless the operator
+    // states its files are already gone (a row brought back by a Postgres-only restore).
+    const filesGone = argv.includes("--avatar-files-gone");
+    if (avatarKey !== null && !filesGone && !isDirectory(path.join(deps.avatarDir, id))) {
       deps.printError(
-        "delete-user: the account's avatar files are not under AVATAR_DIR; nothing deleted",
+        "delete-user: the account's avatar files are not under AVATAR_DIR; nothing deleted" +
+          " (pass --avatar-files-gone only when they are known to be gone, e.g. after a restore)",
       );
       return 1;
     }

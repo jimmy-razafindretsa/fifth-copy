@@ -24,7 +24,7 @@ They are the project's choices, not legal advice.
 | Raw keystrokes | 30 days after the race | ADR 0008, `stats.purge` worker job (#315, shipped) |
 | Race speed curves (`RaceResult.wpmSeries`, #952) | 30 days after the race result is filed, then cleared (the result row and its summary figures stay) | ADR 0027, `stats.purge` worker job (#999) |
 | Daily letter-pair stats | 90 days after the stats day | ADR 0024, `stats.purge` worker job (#315, shipped) |
-| Request logs and IP addresses | 30 days | #403 (log rotation), #420 (structured logs with PII redaction) |
+| Request logs and IP addresses | 30 days | Railway's log retention of the project's plan, which is at most 30 days (Railway docs, Observability > Logs > Log retention: Hobby 7 days, Pro 30 days); no copy outside Railway (ADR 0019, [ADR 0028](../adr/0028-logging-and-error-reporting.md): no personal field in app logs, plan kept at 30 days or less) |
 | Lobbies | 24 hours after the lobby closes | ADR 0008, #143 (expiry sweep) |
 | Invites | 24 hours, or as soon as the invite is used | ADR 0008 (Redis TTL) |
 | Live rooms | 1 hour after the last activity in the room | ADR 0008 (Redis TTL) |

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ROOM_CODE_RE } from "@fifth-copy/protocol/room-code";
 import { LOCALES, type Locale } from "@/i18n/locale";
-import { normalizeUsername } from "@/lib/username";
+import { hasControlChar, normalizeUsername } from "@/lib/username";
 import { keyboardLayoutIds, type KeyboardLayoutId } from "./keyboard/layouts";
 import { OUTFIT_CATALOGUE, type OutfitCategory } from "./clerk/outfit";
 import { RESET_CODE_ALPHABET, RESET_CODE_LENGTH, normalizeResetCode } from "./password-reset/code";
@@ -18,12 +18,6 @@ import {
 
 // Lives in src/lib so src/server/auth can use it without importing a feature (ADR 0001).
 export { normalizeUsername };
-
-/** True when `text` holds a control character (U+0000 to U+001F); Postgres rejects NUL outright. */
-const hasControlChar = (text: string) => {
-  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) < 0x20) return true;
-  return false;
-};
 
 /**
  * A username typed to look an account up (the rules of `verifyCredentials`, #38): at most 256

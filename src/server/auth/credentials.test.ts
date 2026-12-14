@@ -130,3 +130,15 @@ describe("no secret leaks (C6)", () => {
     }
   });
 });
+
+describe("control characters in the username (#812 C2)", () => {
+  const controls = Array.from({ length: 0x20 }, (_, code) => code);
+
+  it.each(controls)("returns null for U+%s without a database query", async (code) => {
+    const char = String.fromCharCode(code);
+    for (const username of [`ada${char}`, `${char}ada`, `a${char}da`]) {
+      await expect(verifyCredentials({ username, password: PASSWORD })).resolves.toBeNull();
+    }
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+});

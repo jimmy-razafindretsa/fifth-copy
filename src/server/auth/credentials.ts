@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { normalizeUsername } from "@/lib/username";
+import { hasControlChar, normalizeUsername } from "@/lib/username";
 import { db } from "@/server/db";
 import { DUMMY_HASH, MAX_PASSWORD_LENGTH, verifyPassword } from "./password";
 
@@ -18,9 +18,15 @@ export class CredentialsLookupError extends Error {
   }
 }
 
-// Bounds only (DoS guard); sign-up (#36) owns the username and password rules.
+// Bounds and the shared control-character guard only (DoS guard; no lookup for a username Postgres
+// would reject, #812); sign-up (#36) owns the username and password rules.
 const credentialsInput = z.object({
-  username: z.string().max(256).transform(normalizeUsername).pipe(z.string().min(1)),
+  username: z
+    .string()
+    .max(256)
+    .refine((raw) => !hasControlChar(raw))
+    .transform(normalizeUsername)
+    .pipe(z.string().min(1)),
   password: z.string().min(1).max(MAX_PASSWORD_LENGTH),
 });
 

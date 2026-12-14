@@ -181,7 +181,8 @@ describe.skipIf(!testDatabaseUrl)(
       await expect(saveClerkOutfit({ ...OUTFIT, id: other, extra: 1 })).resolves.toEqual({
         saved: true,
       });
-      expect(writes).toEqual(["user.update"]);
+      // the outfit, then the activity clock of the guest purge (#86 C4)
+      expect(writes).toEqual(["user.update", "user.updateMany"]);
       const rows = await client.user.findMany({
         where: { id: { in: [id, other] } },
         select: { id: true, outfit: true },
@@ -224,7 +225,8 @@ describe.skipIf(!testDatabaseUrl)(
         ["clerk-outfit", `user:${id}`],
         ["clerk-outfit", `user:${id}`],
       ]);
-      expect(writes).toEqual(["user.update"]);
+      // only the first save wrote: the outfit and the activity clock (#86 C4)
+      expect(writes).toEqual(["user.update", "user.updateMany"]);
       const row = await client.user.findUnique({ where: { id }, select: { outfit: true } });
       expect(row?.outfit).toEqual(OUTFIT);
     });

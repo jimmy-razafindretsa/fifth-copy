@@ -3,11 +3,14 @@ import "server-only";
 import { isClean } from "@/features/texts";
 import type { OAuthSignInHooks } from "@/server/auth";
 import { importOauthAvatar } from "./avatars/import-oauth-avatar";
+import { touchLastSeen } from "./last-seen";
 import { mergeGuestCookieInto } from "./merge/merge-on-sign-in";
 import { refreshPreferenceCookies } from "./preferences/cookies";
 
 // After sign-in the account's stored theme and locale replace the browser's cookies (#66 C3).
 export { refreshPreferenceCookies };
+// The results filing route's after-save step (#86 C4): a filed race is activity for the guest purge.
+export { touchRacersLastSeen } from "./last-seen";
 // The Auth.js credentials callback spends the sign-in action's budgets (#87 C5).
 export { withCredentialsThrottle } from "./auth/throttle";
 
@@ -22,6 +25,8 @@ export const oauthSignInHooks: OAuthSignInHooks = {
   // the merge first (a guest's preferences fill the account's gaps), then the cookies follow the row
   mergeGuest: async (accountId) => {
     await mergeGuestCookieInto(accountId);
+    // an OAuth sign-in is activity (#86, docs/privacy/retention.md)
+    await touchLastSeen(accountId);
     await refreshPreferenceCookies(accountId);
   },
   importAvatar: (accountId, imageUrl) => importOauthAvatar(accountId, imageUrl),

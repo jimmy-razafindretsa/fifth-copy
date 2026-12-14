@@ -74,6 +74,32 @@ describe("reportFromErrorEvent", () => {
   });
 });
 
+describe("the page's own path never rides along", () => {
+  it("replaces the later path segments in message and stack, and drops URL queries", () => {
+    const error = new Error("Lobby ABCD is closed");
+    error.stack =
+      "Error: Lobby ABCD is closed\n    at http://localhost:3000/lobby/ABCD?from=invite#x:3:5\n" +
+      "    at http://localhost:3000/_next/static/chunks/app.js?v=1:1:2";
+    const report = reportFromErrorEvent({ error }, "/lobby/ABCD");
+    expect(JSON.stringify(report)).not.toContain("ABCD");
+    expect(JSON.stringify(report)).not.toContain("from=invite");
+    expect(report.message).toBe("Lobby [path] is closed");
+    expect(report.stack).toContain("http://localhost:3000/lobby/[path]");
+    expect(report.stack).toContain("http://localhost:3000/_next/static/chunks/app.js:1:2");
+  });
+
+  it("scrubs a percent-encoded segment in both forms", () => {
+    const report = reportFromRejection(new Error("t=a b|a%20b"), "/watch/a%20b");
+    expect(report.message).toBe("t=[path]|[path]");
+  });
+
+  it("scrubs a rejection that is not an Error", () => {
+    expect(reportFromRejection("token tok123 expired", "/watch/tok123").message).toBe(
+      "token [path] expired",
+    );
+  });
+});
+
 describe("reportFromRejection", () => {
   it("maps an Error reason", () => {
     const report = reportFromRejection(new RangeError("too far"), "/watch/tok");

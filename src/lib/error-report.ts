@@ -77,18 +77,46 @@ function errorParts(value: unknown): { name: string; message: string; stack?: st
   };
 }
 
+/** A URL's query string or fragment inside a string (a stack frame), keeping its `:line:column`. */
+const URL_TAIL = /(\bhttps?:\/\/[^\s?#()]*)[?#][^\s()]*?((?::\d+)*)(?=[\s()]|$)/g;
+
+/**
+ * `s` without what the page's own path could leak: every path segment after the first (a room
+ * code, a spectator or invite token) becomes `[path]`, and URLs lose their query and fragment.
+ */
+function scrub(s: string, pathname: string): string {
+  const path = pathname.split(/[?#]/, 1)[0] ?? "";
+  const secrets = new Set<string>();
+  for (const segment of path.split("/").slice(2)) {
+    if (segment.length < 2) continue;
+    secrets.add(segment);
+    try {
+      secrets.add(decodeURIComponent(segment));
+    } catch {
+      // not percent-encoded text: the raw segment is enough
+    }
+  }
+  let out = s.replace(URL_TAIL, "$1$2");
+  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
+    out = out.split(secret).join("[path]");
+  }
+  return out;
+}
+
 function report(
   kind: ErrorReportKind,
   parts: { name: string; message: string; stack?: string },
   pathname: string,
 ): ErrorReport {
+  // cut before the scrub too, so a huge message costs a bounded amount of work
+  const clean = (s: string, max: number) => cut(scrub(cut(s, 2 * max), pathname), max);
   const out: ErrorReport = {
     kind,
-    name: cut(parts.name, ERROR_REPORT_LIMITS.name),
-    message: cut(parts.message, ERROR_REPORT_LIMITS.message),
+    name: clean(parts.name, ERROR_REPORT_LIMITS.name),
+    message: clean(parts.message, ERROR_REPORT_LIMITS.message),
     screen: screenOf(pathname),
   };
-  if (parts.stack) out.stack = cut(parts.stack, ERROR_REPORT_LIMITS.stack);
+  if (parts.stack) out.stack = clean(parts.stack, ERROR_REPORT_LIMITS.stack);
   return out;
 }
 

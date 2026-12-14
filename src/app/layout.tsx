@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { MergeStamp } from "@/features/identity";
 import { getTheme } from "@/features/preferences";
 import { getLocale, getT } from "@/i18n";
+import { ErrorReporter } from "./_components/error-reporter";
 import { faceVariables, fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -27,6 +28,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="type-body flex min-h-full flex-col bg-bg text-fg">
         {children}
         <MergeStamp />
+        <ErrorReporter />
       </body>
     </html>
   );

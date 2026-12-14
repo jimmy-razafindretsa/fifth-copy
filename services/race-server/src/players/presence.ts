@@ -4,6 +4,7 @@ import type { DesksState } from "../rooms/desks-state";
 import type { Durations } from "../rooms/durations";
 import { raceOn, watches, type RoomRegistry } from "../rooms/registry";
 import type { ResumeKeys } from "./resume-keys";
+import { logger } from "../logger";
 
 /** What the socket edge does after a user's socket closed. */
 export type Closed =
@@ -63,9 +64,6 @@ export type Presence = {
 };
 
 type Cut = { userId: string; key: string; timer: TimerHandle };
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 /**
  * Maps socket connectivity to desk status (#178; ADR 0006, 0008; ARCHITECTURE 7.1 `typing ->
@@ -149,9 +147,9 @@ export function createPresence({
       .withRoom(lobbyId, async () => {
         if (cuts.get(lobbyId)?.get(desk) !== cut) return;
         await expireDesk(lobbyId, desk, cut);
-        log("grace expired", { lobby: lobbyId, desk });
+        logger.info("grace expired", { lobby: lobbyId, desk });
       })
-      .catch((err: unknown) => log("grace expiry failed", { lobby: lobbyId, err: String(err) }));
+      .catch((err: unknown) => logger.error("grace expiry failed", { lobby: lobbyId, err }));
   }
 
   return {
@@ -175,7 +173,7 @@ export function createPresence({
         setStatus(lobbyId, desk, "line-cut", "typing");
         await resumeKeys.keep(cut.key);
         emit(lobbyId, { v, kind: "resumed", desk });
-        log("resumed", { lobby: lobbyId, desk });
+        logger.info("resumed", { lobby: lobbyId, desk });
         return { resumeKey, resumed: true };
       }),
 
@@ -223,7 +221,7 @@ export function createPresence({
         cutsOf(lobbyId).set(desk, cut);
         setStatus(lobbyId, desk, "typing", "line-cut");
         emit(lobbyId, { v, kind: "line-cut", desk });
-        log("line cut", { lobby: lobbyId, desk });
+        logger.info("line cut", { lobby: lobbyId, desk });
         return "kept";
       });
     },
@@ -268,9 +266,7 @@ export function createPresence({
       watchers.delete(lobbyId);
       resumeKeys
         .dropRoom(lobbyId)
-        .catch((err: unknown) =>
-          log("resume keys drop failed", { lobby: lobbyId, err: String(err) }),
-        );
+        .catch((err: unknown) => logger.error("resume keys drop failed", { lobby: lobbyId, err }));
     },
 
     close() {

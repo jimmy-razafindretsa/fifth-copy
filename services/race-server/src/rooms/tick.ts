@@ -3,6 +3,7 @@ import { PROTOCOL_VERSION } from "@fifth-copy/protocol";
 import type { Clock, Scheduler, TimerHandle } from "../clock";
 import type { DesksState, RoomRuntime } from "./desks-state";
 import { collectSnapshot, diffRanks, raceElapsed } from "./live-rank";
+import { logger } from "../logger";
 
 /** Snapshot period (ADR 0006 point 4: 10 Hz). */
 export const TICK_MS = 100;
@@ -34,9 +35,6 @@ export type Ticker = {
   /** Stops every loop (shutdown). */
   close(): void;
 };
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 /**
  * The room's tick (ARCHITECTURE 7.3, 7.9): every `TICK_MS` on the injected scheduler it mirrors the
@@ -84,10 +82,10 @@ export function createTicker({
       ({ lost }) => {
         if (!lost || loops.get(lobbyId) !== loop) return;
         stop(lobbyId);
-        log("room lost", { lobby: lobbyId });
+        logger.error("room lost", { lobby: lobbyId });
         onLost(lobbyId, runtime.raceId);
       },
-      (err: unknown) => log("desks flush failed", { lobby: lobbyId, err: String(err) }),
+      (err: unknown) => logger.error("desks flush failed", { lobby: lobbyId, err }),
     );
 
     const { snapshot, ranking } = collectSnapshot(runtime, raceElapsed(runtime, now));
@@ -119,7 +117,7 @@ export function createTicker({
       try {
         tick(lobbyId, loop, false);
       } catch (err) {
-        log("tick failed", { lobby: lobbyId, err: String(err) });
+        logger.error("tick failed", { lobby: lobbyId, err });
       }
     }, TICK_MS);
   }
@@ -152,7 +150,7 @@ export function createTicker({
       try {
         tick(lobbyId, loop, true);
       } catch (err) {
-        log("tick failed", { lobby: lobbyId, err: String(err) });
+        logger.error("tick failed", { lobby: lobbyId, err });
       }
       stop(lobbyId);
     },

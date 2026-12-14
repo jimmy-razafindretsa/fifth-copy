@@ -30,6 +30,14 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // ADR 0028 (#1007): the race server logs only through services/race-server/src/logger.ts.
+    files: ["services/race-server/src/**/*.ts"],
+    ignores: ["services/race-server/src/logger.ts", "services/race-server/src/**/*.test.ts"],
+    rules: {
+      "no-console": "error",
+    },
+  },
+  {
     // Race server: env only through services/race-server/src/env.ts; never the Next.js app (ADR 0006).
     files: ["services/race-server/**/*.ts"],
     ignores: ["services/race-server/src/env.ts", "services/race-server/src/**/*.test.ts"],

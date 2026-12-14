@@ -1,5 +1,6 @@
 import type { Scheduler, TimerHandle } from "../clock";
 import type { RoomRegistry } from "../rooms/registry";
+import { logger } from "../logger";
 
 /**
  * How long the last human of a waiting room may be gone before the room closes (#734), and a host
@@ -41,9 +42,6 @@ export type LastLeave = {
    */
   close(): void;
 };
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 export function createLastLeave({
   registry,
@@ -102,7 +100,7 @@ export function createLastLeave({
         // Back within the grace (a reload): the room and its lobby stay open.
         if (sockets(lobbyId, userId) > 0) return settled();
         leave()
-          .catch((err: unknown) => log("last leave failed", { lobby: lobbyId, err: String(err) }))
+          .catch((err: unknown) => logger.error("last leave failed", { lobby: lobbyId, err }))
           .finally(settled);
       }, graceMs);
       timers.set(key, { lobbyId, userId, handle });

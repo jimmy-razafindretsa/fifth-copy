@@ -281,7 +281,12 @@ function fakeSocket(id = "sock_1") {
 const allow = () =>
   vi.fn<Limiter["limit"]>(async () => ({ ok: true, remaining: 1, retryAfterMs: 0 }));
 const guardOf = (limit: Limiter["limit"], extra: Partial<RateLimitDeps> = {}) =>
-  createSocketGuard({ limiter: { limit }, clock: createFakeClock(0), log: () => {}, ...extra });
+  createSocketGuard({
+    limiter: { limit },
+    clock: createFakeClock(0),
+    log: { warn: () => {} },
+    ...extra,
+  });
 const ID = { lobby: "lob_1", sub: "usr_1", role: "player" };
 const oversized = "x".repeat(MAX_PAYLOAD_BYTES + 1);
 
@@ -293,7 +298,9 @@ describe("createSocketGuard (unit)", () => {
     createSocketGuard({
       limiter,
       clock: createFakeClock(0),
-      log: (msg: string, fields: Record<string, unknown>) => lines.push({ msg, ...fields }),
+      log: {
+        warn: (msg: string, fields?: Record<string, unknown>) => lines.push({ msg, ...fields }),
+      },
     }).admit(socket, ID);
     for (let i = 0; i < 5; i++) send("keys", { v: PROTOCOL_VERSION, batch: [] });
     await settle();
@@ -360,7 +367,7 @@ describe("createSocketGuard (unit)", () => {
   it("refusals of one identity add up across its sockets and survive a reconnection", async () => {
     const limit = allow();
     const lines: unknown[] = [];
-    const guard = guardOf(limit, { log: (msg, f) => lines.push({ msg, ...f }) });
+    const guard = guardOf(limit, { log: { warn: (msg, f) => lines.push({ msg, ...f }) } });
     const a = fakeSocket("sock_a");
     const b = fakeSocket("sock_b");
     guard.admit(a.socket, ID);

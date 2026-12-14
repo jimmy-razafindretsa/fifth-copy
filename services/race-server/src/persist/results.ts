@@ -25,6 +25,7 @@ import type { RaceEnded } from "../rooms/lifecycle";
 import { elapsedOf } from "../rooms/ranking";
 import type { RaceDesk } from "../rooms/registry";
 import type { WebApi } from "./web-api";
+import { logger } from "../logger";
 
 /**
  * What `buildResults` reads of a room at its end: the desks at start, their final states, and the
@@ -52,9 +53,6 @@ export function encodeTrace(trace: readonly Keystroke[]): InternalRaceResult["tr
 }
 
 const EMPTY_TRACE = encodeTrace([]);
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 /**
  * The results of an ended race (ADR 0007, 0008; #189), one per desk of `ended.ranking`: place and
@@ -98,7 +96,11 @@ export function buildResults(
         });
     let trace = isBot ? EMPTY_TRACE : encodeTrace(state.trace);
     if (trace.data.length > MAX_TRACE_BASE64_LENGTH) {
-      log("results trace too large", { race: ended.raceId, desk: entry.desk, count: trace.count });
+      logger.warn("results trace too large", {
+        race: ended.raceId,
+        desk: entry.desk,
+        count: trace.count,
+      });
       trace = EMPTY_TRACE;
     }
     const elapsed = elapsedOf(state, ended.elapsedMs);

@@ -1,6 +1,7 @@
 import type { Redis } from "ioredis";
 import type { Clock, Scheduler, TimerHandle } from "../clock";
 import { OUTBOX_TTL_S, OUTBOXES_KEY, outboxKey } from "../rooms/keys";
+import { logger } from "../logger";
 
 /** First retry delay; doubled per failure up to `OUTBOX_MAX_DELAY_MS`. */
 export const OUTBOX_FIRST_DELAY_MS = 1_000;
@@ -38,9 +39,6 @@ type Pending = {
   job?: Promise<void>;
 };
 
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
-
 /**
  * The durable send queue of ADR 0008 ("Write path at race end"): generic over its entries, which
  * `send` receives parsed from JSON and acknowledges with `true` (any other outcome, a rejection
@@ -73,13 +71,13 @@ export function createOutbox({
   function retry(id: string, p: Pending) {
     if (closed) return;
     if (clock.now() - p.since >= OUTBOX_TTL_S * 1000) {
-      log("outbox gave up", { id, attempts: p.attempt + 1 });
+      logger.error("outbox gave up", { id, attempts: p.attempt + 1 });
       void forget(id).catch(() => undefined);
       return;
     }
     const delay = retryDelayMs(p.attempt);
     p.attempt += 1;
-    log("outbox retry", { id, attempt: p.attempt, delayMs: delay });
+    logger.warn("outbox retry", { id, attempt: p.attempt, delayMs: delay });
     p.timer = scheduler.setTimeout(() => {
       p.timer = undefined;
       void pump(id);
@@ -102,7 +100,7 @@ export function createOutbox({
         entry = JSON.parse(raw);
       } catch {
         // Never written by this queue: it can never be sent.
-        log("outbox dropped unreadable entry", { id });
+        logger.warn("outbox dropped unreadable entry", { id });
         await redis.lrem(key, 1, raw);
         continue;
       }
@@ -128,7 +126,7 @@ export function createOutbox({
       try {
         done = await run(id, p);
       } catch (err) {
-        if (!closed) log("outbox redis failed", { id, err: String(err) });
+        if (!closed) logger.error("outbox redis failed", { id, err });
       } finally {
         p.running = false;
       }
@@ -161,7 +159,7 @@ export function createOutbox({
 
     async drain() {
       const ids = await redis.smembers(OUTBOXES_KEY);
-      if (ids.length) log("outbox drain", { ids: ids.length });
+      if (ids.length) logger.info("outbox drain", { ids: ids.length });
       await Promise.all(ids.map((id) => pump(id)));
     },
 

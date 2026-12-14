@@ -42,6 +42,7 @@ import {
   MAX_SPECTATORS_PER_ROOM,
   type SpectatorSlots,
 } from "./socket/spectator-slots";
+import { logger } from "./logger";
 
 export type RaceServer = {
   httpServer: HttpServer;
@@ -78,9 +79,6 @@ export type RaceServer = {
 
 /** Period of the drain's room check (#704). */
 export const DRAIN_POLL_MS = 1_000;
-
-const log = (msg: string, fields: Record<string, unknown>) =>
-  console.log(JSON.stringify({ level: "info", msg, ...fields }));
 
 /** Composition root: main.ts wires signals around it, tests boot it on port 0. */
 export function createRaceServer({
@@ -173,7 +171,7 @@ export function createRaceServer({
     onLost: (lobbyId, raceId) =>
       void lifecycle
         .voidRoom(lobbyId, raceId)
-        .catch((err: unknown) => log("void failed", { lobby: lobbyId, err: String(err) })),
+        .catch((err: unknown) => logger.error("void failed", { lobby: lobbyId, err })),
   });
   const race: RacePort = {
     ingest: (lobbyId, desk, batch) => ingest(desksState.get(lobbyId), desk, batch, clock.now()),
@@ -186,9 +184,7 @@ export function createRaceServer({
       if (userId) {
         registry
           .withRoom(lobbyId, () => hostGone(lobbyId, userId))
-          .catch((err: unknown) =>
-            log("host transfer failed", { lobby: lobbyId, err: String(err) }),
-          );
+          .catch((err: unknown) => logger.error("host transfer failed", { lobby: lobbyId, err }));
       }
       return result;
     },
@@ -208,23 +204,21 @@ export function createRaceServer({
     if (ended.reason === "void") return;
     const runtime = desksState.get(ended.lobbyId);
     if (runtime?.raceId !== ended.raceId) {
-      log("results skipped", { lobby: ended.lobbyId, cause: "no runtime" });
+      logger.warn("results skipped", { lobby: ended.lobbyId, cause: "no runtime" });
       return;
     }
     outbox
       .enqueue(ended.raceId, buildResults(ended, runtime))
       .catch((err: unknown) =>
-        log("results enqueue failed", { lobby: ended.lobbyId, err: String(err) }),
+        logger.error("results enqueue failed", { lobby: ended.lobbyId, err }),
       );
   };
-  outbox.drain().catch((err: unknown) => log("outbox drain failed", { err: String(err) }));
+  outbox.drain().catch((err: unknown) => logger.error("outbox drain failed", { err }));
   // The room is gone for good (#734): the web closes the `Lobby` row. Never awaited by the leave.
   const closeLobby = (lobbyId: string) => {
     outbox
       .enqueue(lobbyCloseOutboxId(lobbyId), [closeLobbyRequest(lobbyId, clock.now())])
-      .catch((err: unknown) =>
-        log("lobby close enqueue failed", { lobby: lobbyId, err: String(err) }),
-      );
+      .catch((err: unknown) => logger.error("lobby close enqueue failed", { lobby: lobbyId, err }));
   };
 
   // Host transfer (#137, spec 5.4): the room hears `event new-host { desk }` (after the roster that
@@ -232,12 +226,10 @@ export function createRaceServer({
   // the leave; a start flushes it before its own call (#897, `syncHost`).
   const onNewHost = (lobbyId: string, host: NewHost) => {
     roomEvent(lobbyId, { v: PROTOCOL_VERSION, kind: "new-host", desk: host.desk });
-    log("new host", { lobby: lobbyId, desk: host.desk });
+    logger.info("new host", { lobby: lobbyId, desk: host.desk });
     outbox
       .enqueue(lobbyHostOutboxId(lobbyId), [setLobbyHostRequest(lobbyId, host.userId)])
-      .catch((err: unknown) =>
-        log("lobby host enqueue failed", { lobby: lobbyId, err: String(err) }),
-      );
+      .catch((err: unknown) => logger.error("lobby host enqueue failed", { lobby: lobbyId, err }));
   };
   // The host's desk is gone for good mid-race (#137 C2 b: expired, abandoned; never asleep): its seat
   // stays, the role passes. Runs inside the room's queue.
@@ -315,7 +307,7 @@ export function createRaceServer({
         try {
           persist(ended);
         } catch (err) {
-          log("results build failed", { lobby: ended.lobbyId, err: String(err) });
+          logger.error("results build failed", { lobby: ended.lobbyId, err });
         }
         onRaceEnded?.(ended);
       } finally {
@@ -324,7 +316,7 @@ export function createRaceServer({
         // they reconnect to read `ended { void }` (#204).
         if (ended.reason !== "void") {
           releaseDropped(leaveDeps, ended.lobbyId).catch((err: unknown) =>
-            log("release dropped failed", { lobby: ended.lobbyId, err: String(err) }),
+            logger.error("release dropped failed", { lobby: ended.lobbyId, err }),
           );
         }
       }
@@ -368,7 +360,7 @@ export function createRaceServer({
             });
           }
         },
-        (err: unknown) => log("reconcile failed", { err: String(err) }),
+        (err: unknown) => logger.error("reconcile failed", { err }),
       );
     }, RECONCILE_MS);
   };
@@ -455,7 +447,7 @@ export function createRaceServer({
         const { kept, voided, gone, foreign } = await registry.rehydrate();
         // A room whose keys expired while no process ran (#204): its lobby is closed too (#734).
         for (const lobbyId of gone) closeLobby(lobbyId);
-        log("rooms rehydrated", {
+        logger.info("rooms rehydrated", {
           kept: kept.length,
           voided: voided.length,
           gone: gone.length,

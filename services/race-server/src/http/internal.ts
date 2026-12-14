@@ -18,6 +18,7 @@ import type { Clock } from "../clock";
 import { ROOM_SEATS, type RoomRegistry } from "../rooms/registry";
 import { verifyInternalRequest } from "./hmac";
 import type { NonceStore } from "./nonces";
+import { logger } from "../logger";
 
 /** Internal request bodies are tiny JSON objects; anything larger is refused before hashing. */
 export const MAX_INTERNAL_BODY_BYTES = 64 * 1024;
@@ -107,7 +108,7 @@ export function internalRoutes({
             // for the whole list. The log names the error class only (a parse error quotes values).
             const room = await registry.room(lobbyId).catch((err: unknown) => {
               const kind = err instanceof Error ? err.name : "unknown";
-              console.log(JSON.stringify({ level: "warn", msg: "room status unreadable", kind }));
+              logger.warn("room status unreadable", { kind });
               return null;
             });
             if (!room) return null;
@@ -222,7 +223,9 @@ export function createInternalHandler(deps: Deps, routes = internalRoutes(deps))
       headers?: Record<string, string>;
     }) => {
       const outcome = (body as { error?: string }).error ?? "ok";
-      console.log(JSON.stringify({ level: "info", msg: "internal", path, status, outcome }));
+      // A refused or failed call (4xx, 5xx) is a warn; the outcome names it, never the body.
+      const level = status >= 400 ? "warn" : "info";
+      logger[level]("internal", { path, status, outcome });
       send(res, status, body, headers);
     };
 

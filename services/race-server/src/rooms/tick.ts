@@ -4,7 +4,6 @@ import type { Clock, Scheduler, TimerHandle } from "../clock";
 import type { DesksState, RoomRuntime } from "./desks-state";
 import { collectSnapshot, diffRanks, raceElapsed } from "./live-rank";
 import { logger } from "../logger";
-import type { Metrics } from "../metrics";
 
 /** Snapshot period (ADR 0006 point 4: 10 Hz). */
 export const TICK_MS = 100;
@@ -19,6 +18,13 @@ export type TickEmit = {
   room(lobbyId: string, event: "event", payload: RaceEvent): void;
   /** To the sockets of one desk (a user's tabs share it). */
   desk(lobbyId: string, desk: number, payload: RaceEvent): void;
+};
+
+/** What the ticker reports to the health registry (#422, `metrics.ts` implements it). */
+export type TickMetrics = {
+  tick(lobbyId: string, sample: { intervalMs: number; workMs: number }): void;
+  redisWrite(ms: number): void;
+  forget(lobbyId: string): void;
 };
 
 /**
@@ -69,7 +75,7 @@ export function createTicker({
    * Health numbers (#422): each scheduled tick's interval and work time, each flush that reached
    * Redis. Recorded synchronously in memory: no await and no Redis call on the tick path.
    */
-  metrics?: Pick<Metrics, "tick" | "redisWrite" | "forget">;
+  metrics?: TickMetrics;
 }): Ticker {
   type Loop = {
     handle: TimerHandle | null;

@@ -227,7 +227,10 @@ describe("tick metrics (#422)", () => {
     delay.ms = 100;
     // The tick already armed fires on time; the next ten come 200 ms apart.
     clock.advance(TICK_MS + 200 * SLOW_LATE_TICKS);
-    expect(metrics.load()).toMatchObject({ slow: true, tick: { maxMs: 200, late: SLOW_LATE_TICKS } });
+    expect(metrics.load()).toMatchObject({
+      slow: true,
+      tick: { maxMs: 200, late: SLOW_LATE_TICKS },
+    });
     delay.ms = 0;
     clock.advance(METRICS_WINDOW_MS);
     expect(metrics.load()).toMatchObject({ slow: false, tick: { late: 0, maxMs: TICK_MS } });

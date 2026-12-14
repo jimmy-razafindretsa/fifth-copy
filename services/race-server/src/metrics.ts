@@ -15,7 +15,7 @@
  */
 import type { Clock, Scheduler, TimerHandle } from "./clock";
 import { logger, type Logger } from "./logger";
-import { TICK_LATE_MS } from "./rooms/tick";
+import { TICK_LATE_MS, type TickMetrics } from "./rooms/tick";
 
 /** The sliding window every count and percentile covers. */
 export const METRICS_WINDOW_MS = 20 * 60_000;
@@ -66,7 +66,7 @@ export type MetricsSnapshot = Load & {
 
 export type Gauges = { rooms: number; sockets: number; spectators: number };
 
-export type Metrics = {
+export type Metrics = TickMetrics & {
   /** One scheduled tick of `lobbyId`: time since its previous tick and the tick's own work time. */
   tick(lobbyId: string, sample: { intervalMs: number; workMs: number }): void;
   /** The room's loop stopped: its per-room state goes. */

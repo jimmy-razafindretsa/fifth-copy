@@ -95,14 +95,15 @@ entirely on Railway (ADR 0019), so every place where it keeps data is outside Qu
   [backup-retention.md](backup-retention.md)); the services' logs are kept by Railway (ADR 0028). Nothing is copied
   to a second provider.
 - **What.** The [inventory](inventory.md): generated or chosen typist names, optional avatars, race results,
-  keystroke timings (30 days), stats. No email, real name, school or contact detail is asked for; sign-in keeps the
-  provider id, login and picture only (ADR 0009). Most users are minors, which raises the sensitivity of the rest.
-- **Why there.** Nobody on the team runs a server, and the free Oracle Cloud server in Montréal could not be created;
-  the owner chose Railway on 2026-10-20 (ADR 0019).
+  keystroke timings (30 days), stats. No email, full name, school or contact detail is asked for; sign-in reads the
+  provider id, the picture and the login (GitHub, Discord) or first name (Google, which only seeds the typist name)
+  (ADR 0009, #828). Most users are minors, which raises the sensitivity of the rest.
+- **Why there.** Nobody on the team wants to run a server, and the free Oracle Cloud server in Montréal could not be
+  created; the owner chose Railway on 2026-10-20 (ADR 0019).
 - **Protection.** HTTPS/WSS on the Railway domains, Railway private network between services, HMAC on the internal
   API, data minimised and redacted from logs (ADR 0028), backups AES-256 at rest kept 6 days, one operator with access
-  ([moderation.md](moderation.md)). The written agreement is Railway's terms and its data processing terms (owner
-  decision 2026-11-03).
+  ([moderation.md](moderation.md)). The owner's decision of 2026-11-03 names Railway's data processing terms as the
+  written agreement; no copy or record of them is kept in the repo, so their content is unverified here.
 - **Legal framework.** Data held in the United States falls under United States law; how that weighs for this data
   is part of the qualified review ([item 3](#needs-qualified-review)).
 
@@ -136,7 +137,7 @@ a picture, or exposure of who they are.
 | 16 | Live data left in Redis after a race or a crash | Low | Low | Every Redis key has a TTL; nothing durable lives only in Redis | ADR 0008, #204 |
 | 17 | A forged or replayed request reads or writes another student's race | Low | Medium | Signed race tokens, HMAC internal API with nonce, authorization inside every action | ADR 0006, ADR 0009, ARCHITECTURE 10 |
 | 18 | Cross-site scripting or request forgery leaks a student's data | Low | Medium | Strict CSP, no raw HTML rendering, server action origin checks, SameSite cookies | ARCHITECTURE 10, #87 |
-| 19 | The deployment pipeline (the GitHub repo and Railway's build from `main`) is compromised and ships code that reads the data | Low | High | Builds hold no user data; secrets only in Railway variables, generated and never printed or committed; no Railway token in GitHub; Railway builds only `main`, which changes through pull requests with CI | ADR 0019, #718 |
+| 19 | The deployment pipeline (the GitHub repo and Railway's build from `main`) is compromised and ships code that reads the data | Low | High | Builds hold no user data; secrets only in Railway variables, generated and never printed or committed; no Railway token in GitHub; Railway builds only `main`, which changes through pull requests merged by `scripts/merge.sh` once CI is green. Residual: `main` has no GitHub branch protection, so a direct push by the owner's account also deploys | ADR 0019, #718 |
 | 20 | Population statistics single out a student (a class is a small population; the fastest or slowest typist is guessable) | Medium | Low | Typist census only (ADR 0023): aggregates computed on the server, nothing under 30 typists with 3 or more counted races, every typist smoothed so no bar is one person, no head count, id or other typist's figure leaves the server | ADR 0023, #966 |
 
 ## Residual risk

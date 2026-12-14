@@ -2,6 +2,8 @@
 
 # dependencies
 /node_modules
+# workspace packages install their own (vitest caches land there too)
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*

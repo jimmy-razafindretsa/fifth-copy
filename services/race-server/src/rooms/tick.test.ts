@@ -1,5 +1,5 @@
 import type { Redis } from "ioredis";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_RACE_SETTINGS,
   PLAYER_STATUS_CODES,
@@ -9,7 +9,8 @@ import {
   type RaceInfo,
   type Snapshot,
 } from "@fifth-copy/protocol";
-import { createFakeClock, createFakeScheduler } from "../clock";
+import { createFakeClock, createFakeScheduler, type Scheduler } from "../clock";
+import { createMetrics, METRICS_WINDOW_MS, SLOW_LATE_TICKS } from "../metrics";
 import { performance } from "node:perf_hooks";
 import { createDesksState, traceCapOf } from "./desks-state";
 import { ingest } from "./ingest";
@@ -45,6 +46,13 @@ const desks = [1, 2, 3].map((desk) => ({ desk, userId: `u${desk}`, name: "D", is
 function setup(steps: readonly TickStep[] = []) {
   const clock = createFakeClock(T0);
   const scheduler = createFakeScheduler(clock);
+  // #422: every tick can be made late by `delay.ms` (an event loop that falls behind).
+  const delay = { ms: 0 };
+  const late: Scheduler = {
+    setTimeout: (fn, ms) => scheduler.setTimeout(fn, ms + delay.ms),
+    clear: (handle) => scheduler.clear(handle),
+  };
+  const metrics = createMetrics({ clock, scheduler });
   const { redis, counts } = stubRedis();
   const desksState = createDesksState({ redis });
   const snapshots: Snapshot[] = [];
@@ -53,7 +61,8 @@ function setup(steps: readonly TickStep[] = []) {
   const ticker = createTicker({
     desksState,
     clock,
-    scheduler,
+    scheduler: late,
+    metrics,
     emit: {
       room: (_lobby: string, event: string, payload: unknown) => {
         if (event === "snapshot") snapshots.push(payload as Snapshot);
@@ -66,7 +75,19 @@ function setup(steps: readonly TickStep[] = []) {
   });
   const rt = desksState.open("lob", { race, settings: DEFAULT_RACE_SETTINGS, desks });
   ticker.start("lob");
-  return { clock, scheduler, desksState, ticker, rt, snapshots, events, terminal, counts };
+  return {
+    clock,
+    scheduler,
+    desksState,
+    ticker,
+    rt,
+    snapshots,
+    events,
+    terminal,
+    counts,
+    metrics,
+    delay,
+  };
 }
 
 describe("tick loop (C3)", () => {
@@ -195,5 +216,71 @@ describe("tick loop (C3)", () => {
     a.ticker.finish("lob");
     expect(calls).toHaveLength(2);
     expect(a.snapshots).toHaveLength(3);
+  });
+});
+
+describe("tick metrics (#422)", () => {
+  it("C4: ten ticks delayed to 200 ms set slow; twenty minutes on time clear it", () => {
+    const { clock, metrics, delay } = setup();
+    clock.advance(TICK_MS * 5);
+    expect(metrics.load().tick).toEqual({ p95Ms: TICK_MS, maxMs: TICK_MS, late: 0 });
+    delay.ms = 100;
+    // The tick already armed fires on time; the next ten come 200 ms apart.
+    clock.advance(TICK_MS + 200 * SLOW_LATE_TICKS);
+    expect(metrics.load()).toMatchObject({
+      slow: true,
+      tick: { maxMs: 200, late: SLOW_LATE_TICKS },
+    });
+    delay.ms = 0;
+    clock.advance(METRICS_WINDOW_MS);
+    expect(metrics.load()).toMatchObject({ slow: false, tick: { late: 0, maxMs: TICK_MS } });
+  });
+
+  it("C4: a room that stops, finishes or loses its runtime leaves no entry behind", () => {
+    const a = setup();
+    a.clock.advance(TICK_MS * 3);
+    expect(a.metrics.rooms()).toBe(1);
+    a.ticker.stop("lob");
+    expect(a.metrics.rooms()).toBe(0);
+
+    const b = setup();
+    b.clock.advance(TICK_MS * 3);
+    b.ticker.finish("lob");
+    expect(b.metrics.rooms()).toBe(0);
+
+    const c = setup();
+    c.clock.advance(TICK_MS * 3);
+    c.desksState.end("lob");
+    c.clock.advance(TICK_MS * 3);
+    expect(c.metrics.rooms()).toBe(0);
+    expect(c.scheduler.armed()).toBe(0);
+
+    // Many rooms over time: the registry never holds more than the running ones.
+    for (let i = 0; i < 20; i++) {
+      c.desksState.open(`lob${i}`, { race, settings: DEFAULT_RACE_SETTINGS, desks });
+      c.ticker.start(`lob${i}`);
+      c.clock.advance(TICK_MS * 2);
+      c.ticker.stop(`lob${i}`);
+    }
+    expect(c.metrics.rooms()).toBe(0);
+  });
+
+  it("C6: a tick is recorded inside the scheduled callback (no await), the flush when it resolves", async () => {
+    const { clock, rt, metrics } = setup();
+    const ticks = vi.spyOn(metrics, "tick");
+    const writes = vi.spyOn(metrics, "redisWrite");
+    ingest(rt, 1, [{ t: 0, key: race.text[0]! }], clock.now());
+    clock.advance(TICK_MS);
+    // Synchronously after the timer: the tick is in, the flush (a promise) not yet.
+    expect(ticks).toHaveBeenCalledTimes(1);
+    expect(ticks).toHaveBeenCalledWith("lob", { intervalMs: TICK_MS, workMs: 0 });
+    expect(writes).not.toHaveBeenCalled();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(writes).toHaveBeenCalledTimes(1);
+    // Nothing dirty and no probe due: no Redis call, so no flush sample.
+    clock.advance(TICK_MS);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(ticks).toHaveBeenCalledTimes(2);
+    expect(writes).toHaveBeenCalledTimes(1);
   });
 });

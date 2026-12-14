@@ -112,6 +112,11 @@ export type RateLimitDeps = {
   clock: Clock;
   /** Every rate-limit line is a `warn` (a cut, a drop or the limiter unavailable). */
   log: Pick<Logger, "warn">;
+  /**
+   * One message dropped by the guard: payload cap, budget refusal, or a socket already being cut
+   * (#422 `metrics.invalid`). A drop because Redis cannot answer is not one.
+   */
+  onRefused?: () => void;
 };
 
 export type SocketGuard = {
@@ -210,6 +215,7 @@ export function createSocketGuard(deps: RateLimitDeps): SocketGuard {
 
       /** `answer`: the message's ack, called instead of `rejected` (a budget refusal, #750). */
       const refuse = (answer?: () => void) => {
+        deps.onRefused?.();
         if (state.cut || socket.disconnected) return;
         if (answer) answer();
         else reject(socket);
@@ -231,7 +237,7 @@ export function createSocketGuard(deps: RateLimitDeps): SocketGuard {
 
       socket.use((packet, next) => {
         // Cut (or closed): dropped here, no size walk and no Redis call.
-        if (state.cut || socket.disconnected) return;
+        if (state.cut || socket.disconnected) return void deps.onRefused?.();
         const [event, ...args] = packet;
         if (exceedsBytes(args)) return refuse();
         // Own keys only: an event named `constructor` or `__proto__` is no bucket.

@@ -8,6 +8,9 @@ import { connectRedis } from "../testing/harness";
 import { createDesksState, deskBonusOf, type DeskState } from "./desks-state";
 import { desksKey, ROOM_TTL_S, traceKey } from "./keys";
 import { collectSnapshot } from "./live-rank";
+import { createFakeClock } from "../clock";
+import { createMetrics } from "../metrics";
+import { TICK_MS } from "./tick";
 
 // #173 C6: the per-tick budget for 100 desks at late-race magnitudes (ARCHITECTURE 10: snapshot
 // serialisation < 2 ms; 7.9: bytes out per snapshot). Real Redis for the mirror write.
@@ -115,6 +118,36 @@ describe("snapshot budget (C6)", () => {
         bytes: Buffer.byteLength(json),
       }),
     );
+  });
+
+  it("#422 C6: recording the tick in the metrics registry keeps the snapshot inside its 2 ms budget (minimum of 50)", () => {
+    const { runtime } = lateRoom();
+    const clock = createFakeClock(0);
+    // A scheduler that never fires: the periodic `metrics` line is not what is measured here.
+    const scheduler = { setTimeout: () => ({ timer: null }), clear: () => {} };
+    const metrics = createMetrics({ clock, scheduler });
+    // A full window behind it: twenty minutes of samples already recorded.
+    for (let i = 0; i < 12_000; i++) {
+      metrics.tick("lob", { intervalMs: TICK_MS + (i % 7), workMs: 0.5 });
+      metrics.redisWrite(1 + (i % 3));
+      clock.advance(TICK_MS);
+    }
+    const times: number[] = [];
+    for (let i = 0; i < RUNS; i++) {
+      const start = performance.now();
+      JSON.stringify(collectSnapshot(runtime, 420_000).snapshot);
+      metrics.tick("lob", { intervalMs: TICK_MS, workMs: performance.now() - start });
+      metrics.redisWrite(1);
+      times.push(performance.now() - start);
+    }
+    expect(fastest(times)).toBeLessThan(2);
+    // Reading the window (one /health call) stays cheap too.
+    const read = performance.now();
+    metrics.load();
+    const readMs = performance.now() - read;
+    expect(readMs).toBeLessThan(5);
+    metrics.close();
+    console.log(JSON.stringify({ bench: "snapshot+metrics", minMs: fastest(times), readMs }));
   });
 
   it("writes 100 changed desks in one pipeline (one EXEC), every written key with the room TTL", async () => {

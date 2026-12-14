@@ -24,7 +24,6 @@ const context = (routePath: string, routeType: Ctx["routeType"] = "render"): Ctx
   routeType,
   renderSource: "react-server-components",
   revalidateReason: undefined,
-  renderType: "dynamic",
 });
 
 let lines: string[];

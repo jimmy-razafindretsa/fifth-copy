@@ -82,6 +82,7 @@ Each logger also replaces with `[redacted]` the value of any field whose name ma
 
 ## Amendments
 - 2026-12-14, #1009: the browser route's body is `kind`, `name`, `message`, `stack` and `screen` (the first path segment, `^/[a-z0-9-]{0,32}$`); it carries no `path` or `release`, the logger stamps the release. The route reads no Auth.js session and no user record: it reads the signed guest cookie only inside `requestSubject()` (ADR 0020) to pick its per-client rate-limit bucket (`error-report`, 10 per 60 s; then `error-report-ip`, 120 per 60 s per client IP, and `error-report-all`, 600 per 60 s app-wide, all through the shared limiter and failing open), and neither the cookie nor the guest id reaches a log line. The rest of this ADR is unchanged.
+- 2026-12-14, #421: the route pattern field of a server `error.report` line is `routePath` (the name Next's `onRequestError` context uses, as the card's Contract spells it), not `route`; it adds `routeType`. An error named `ZodError` or `Prisma*Error` keeps its name and stack frames, and its message becomes `[omitted: may hold input]`, applying "logged by its name and code only" to unhandled errors. The rest of this ADR is unchanged.
 
 ## Alternatives considered
 - **`pino`** (the choice of superseded ADR 0012): fast, with built-in redaction paths and child loggers. Not chosen: a new runtime dependency (5a item 3) to replace about forty lines that already produce the same JSON line, and its redaction by path does not stop a nested body the flat-scalar rule already forbids.

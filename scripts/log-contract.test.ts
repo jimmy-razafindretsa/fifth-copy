@@ -200,6 +200,15 @@ describe("#421 both containers build identical error.report fields", () => {
     ],
     ["a long Error", err("E".repeat(500), "m".repeat(5000), "s".repeat(9000))],
     ["an error-like object", { name: "AbortError", message: "aborted at 10.0.0.1" }],
+    [
+      "a Prisma validation error",
+      err(
+        "PrismaClientValidationError",
+        'args { username: "alice" }',
+        "PrismaClientValidationError: args\n    at q (/a.js:1:2)",
+      ),
+    ],
+    ["a zod error without a stack", err("ZodError", "[{ input: 1 }]")],
     ["a string", "s".repeat(900)],
     ["null", null],
     ["undefined", undefined],

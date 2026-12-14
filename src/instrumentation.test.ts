@@ -97,6 +97,27 @@ describe("C1 onRequestError writes one error.report line", () => {
   });
 });
 
+describe("ADR 0028: errors whose message may hold input are logged by name only", () => {
+  it.each(["PrismaClientValidationError", "PrismaClientKnownRequestError", "ZodError"])(
+    "%s drops its message and keeps the stack frames",
+    async (name) => {
+      const err = new Error(
+        'Invalid `prisma.user.create()` invocation: { username: "alice-input" }',
+      );
+      err.name = name;
+      err.stack = `${name}: ${err.message}\n    at create (/app/.next/server/chunks/1.js:2:3)`;
+      await onRequestError(err, request("/x"), context("/x/page", "action"));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).not.toContain("alice-input");
+      expect(parsed()[0]).toMatchObject({
+        name,
+        message: "[omitted: may hold input]",
+        stack: "    at create (/app/.next/server/chunks/1.js:2:3)",
+      });
+    },
+  );
+});
+
 describe("C2 Next's control flow is not reported", () => {
   it.each([
     ["not found", "NEXT_HTTP_ERROR_FALLBACK;404"],

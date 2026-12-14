@@ -91,6 +91,22 @@ describe("C3 race-server crash handlers", () => {
   });
 });
 
+describe("ADR 0028: errors whose message may hold input are logged by name only", () => {
+  it("a ZodError keeps its name and stack frames, not its message", () => {
+    const err = new Error('[{ "input": "typed-by-a-student" }]');
+    err.name = "ZodError";
+    err.stack = `ZodError: ${err.message}\n    at parse (/app/dist/main.js:9:1)`;
+    const fields = errorReportFields(err);
+    expect(JSON.stringify(fields)).not.toContain("typed-by-a-student");
+    expect(fields).toEqual({
+      source: "race-server",
+      name: "ZodError",
+      message: "[omitted: may hold input]",
+      stack: "    at parse (/app/dist/main.js:9:1)",
+    });
+  });
+});
+
 describe("C5 non-Error values; the handler never throws", () => {
   it.each([
     ["a string", "z".repeat(900), "z".repeat(300)],

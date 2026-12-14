@@ -51,6 +51,28 @@ function errorParts(thrown: unknown): { name: string; message: string; stack?: s
 }
 
 /**
+ * ADR 0028: "a message or stack that may hold input (a zod error, a SQL error) is logged by its
+ * name and code only". A zod or Prisma error's message lists the input it rejected (a Prisma
+ * validation error prints the query's arguments), so its message is dropped and its stack keeps
+ * only the `at` frames (V8 starts a stack with `name: message`).
+ */
+const INPUT_ERROR = /^(?:\$?ZodError|Prisma\w*Error)$/;
+export const INPUT_OMITTED = "[omitted: may hold input]";
+
+function withoutInput(parts: { name: string; message: string; stack?: string }): {
+  name: string;
+  message: string;
+  stack?: string;
+} {
+  if (!INPUT_ERROR.test(parts.name)) return parts;
+  const frames = (parts.stack ?? "")
+    .split("\n")
+    .filter((line) => /^\s+at /.test(line))
+    .join("\n");
+  return { name: parts.name, message: INPUT_OMITTED, stack: frames || undefined };
+}
+
+/**
  * The `error.report` fields of `thrown`: name, message and stack cut to 100, 300 and 2000
  * characters, without URL queries, userinfo, emails, IP addresses, dynamic route values
  * (`scrubText`) or any of `secrets` (the request's path values). Never throws.
@@ -64,7 +86,7 @@ export function errorReportFields(
     const list = [...secrets];
     // cut before the scrub too, so a huge message costs a bounded amount of work
     const clean = (s: string, max: number) => cut(scrubSecrets(cut(s, 2 * max), list), max);
-    const parts = errorParts(thrown);
+    const parts = withoutInput(errorParts(thrown));
     const out: ErrorReportFields = {
       source,
       name: clean(parts.name, SERVER_ERROR_LIMITS.name),

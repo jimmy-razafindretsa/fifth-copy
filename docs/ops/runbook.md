@@ -106,7 +106,8 @@ Each service writes an unhandled error as one JSON line on stderr: `level: "erro
 `source`, the `release` (the deployed commit, `RAILWAY_GIT_COMMIT_SHA`), `name`, `message` (at most 300 characters)
 and `stack` (at most 2000) (ADR 0028, #421, #1009). There is no error service: the lines live only in Railway's logs,
 for the plan's log retention (at most 30 days). A line never holds a header, cookie, query string, concrete path,
-name, code or token; a bug needs the opaque ids and a reproduction.
+name, code or token; a bug needs the opaque ids and a reproduction. A `ZodError` or `Prisma*Error` keeps its name and stack frames only
+(`message: "[omitted: may hold input]"`): its message would list the input.
 
 | `source` | Service | What it means |
 | --- | --- | --- |

@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 import { env } from "@/env";
 import { db } from "@/server/db";
 import { logger, setLogService } from "@/server/logger";
+import { installCrashHandlers, type CrashProcess } from "./crash";
 import type { JobLogger } from "./job";
 import { createPgAdvisoryLocks } from "./locks";
 import { jobs } from "./registry";
@@ -11,11 +12,11 @@ import { createScheduler, type Scheduler } from "./scheduler";
  * The worker process (ADR 0011, #733): `npm run dev:worker` (tsx) or `npm run start:worker` (the
  * esbuild bundle, scripts/build-worker.mjs). It loads the validated env, runs the jobs of
  * registry.ts through the advisory-lock scheduler, and listens on no port. SIGTERM (Railway
- * redeploy) or SIGINT lets the running job finish, closes the connections and exits 0.
+ * redeploy) or SIGINT lets the running job finish, closes the connections and exits 0. An uncaught
+ * exception or unhandled rejection writes one `error.report` line and exits 1 (ADR 0028, #421).
  */
-export type WorkerProcess = {
+export type WorkerProcess = CrashProcess & {
   once: (signal: "SIGTERM" | "SIGINT", listener: () => void) => unknown;
-  exit: (code: number) => void;
 };
 
 export type WorkerDeps = {
@@ -27,6 +28,7 @@ export type WorkerDeps = {
 };
 
 export function runWorker({ scheduler, proc, close, log }: WorkerDeps): void {
+  installCrashHandlers(proc, log);
   let shuttingDown = false;
   const shutdown = (signal: string) => {
     if (shuttingDown) return;

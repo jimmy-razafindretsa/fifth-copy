@@ -2,8 +2,7 @@
 
 import { randomInt } from "node:crypto";
 import { raceSettingsSchema, withDefaults, type RoomCode } from "@fifth-copy/protocol";
-import { ensureGuest, getViewer } from "@/features/identity";
-import { throttleGuestCreate } from "@/features/identity/server";
+import { ensureGuest, getViewer, throttleGuestCreate } from "@/features/identity";
 import { Prisma, type LobbyType } from "@/generated/prisma/client";
 import { db } from "@/server/db";
 import { withUniqueRoomCode } from "../code";

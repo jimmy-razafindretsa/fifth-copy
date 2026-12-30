@@ -10,8 +10,6 @@ import { refreshPreferenceCookies } from "./preferences/cookies";
 export { refreshPreferenceCookies };
 // The Auth.js credentials callback spends the sign-in action's budgets (#87 C5).
 export { withCredentialsThrottle } from "./auth/throttle";
-// A guest created by another feature's action spends the same per-address budget (#840, #1035).
-export { throttleGuestCreate } from "./auth/throttle";
 
 /**
  * What Auth.js's OAuth sign-in needs from identity (#49): the name screen of sign-up for a provider

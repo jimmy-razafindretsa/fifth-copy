@@ -2,7 +2,7 @@
 
 import { parseRoomCode } from "@fifth-copy/protocol";
 import { ensureGuest } from "@/features/identity";
-import { limitCode, requestSubject } from "@/server/limiter";
+import { limitCode, requestIpSubject, requestSubject } from "@/server/limiter";
 import { codeProofStore } from "@/server/room-code-proof";
 import { findLobbyByCode } from "../queries/get-lobby-by-code";
 import { proveRoomCodeInputSchema } from "../schema";
@@ -23,7 +23,8 @@ export async function proveRoomCode(input: {
 }): Promise<ProveRoomCodeResult> {
   const parsed = proveRoomCodeInputSchema.safeParse(input);
   const code = parsed.success ? parseRoomCode(parsed.data.code) : null;
-  if (!(await limitCode("join-by-code", await requestSubject(), code)).ok) {
+  const who = { client: await requestSubject(), address: await requestIpSubject() };
+  if (!(await limitCode("join-by-code", who, code)).ok) {
     return { ok: false, error: "rate-limited" };
   }
   if (!parsed.success || !code) return { ok: false, error: "invalid-format" };

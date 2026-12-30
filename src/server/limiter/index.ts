@@ -3,6 +3,7 @@ import { env } from "@/env";
 import {
   createWebLimit,
   type CodeAction,
+  type CodeSubjects,
   type LimitAction,
   type LimitVerdict,
   type WebLimit,
@@ -12,7 +13,13 @@ import {
 // subject from `requestSubject()` and render their own throttled state. Created lazily from
 // `env.REDIS_URL` on the first call; fails open (see `core.ts`).
 
-export { LIMITS, type CodeAction, type LimitAction, type LimitVerdict } from "./core";
+export {
+  LIMITS,
+  type CodeAction,
+  type CodeSubjects,
+  type LimitAction,
+  type LimitVerdict,
+} from "./core";
 export { isGuestSubject, requestIpSubject, requestSubject } from "./subject";
 
 let current: { url: string | undefined; limit: WebLimit & { close(): void } } | undefined;
@@ -34,14 +41,16 @@ export function limit(action: LimitAction, subject: string): Promise<LimitVerdic
 
 /**
  * One attempt at a room code (`null`: unparsable) for a code action (#699): counted per
- * (subject, code), plus the subject's distinct-code budget for a code new to it. See `core.ts`.
+ * (client, code), behind the distinct-code budgets of the client, its address and the app (#1035)
+ * for a code new to each. `who` is `{ client: requestSubject(), address: requestIpSubject() }`.
+ * See `core.ts`.
  */
 export function limitCode(
   action: CodeAction,
-  subject: string,
+  who: CodeSubjects,
   code: string | null,
 ): Promise<LimitVerdict> {
-  return webLimit().code(action, subject, code);
+  return webLimit().code(action, who, code);
 }
 
 /** Forgets the calls `subject` spent on `action` (#789); fails open. See `core.ts`. */

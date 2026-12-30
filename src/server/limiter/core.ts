@@ -13,6 +13,8 @@ export type LimitAction =
   | "mint-race-token"
   | "mint-race-token-new-guest"
   | "lobby-codes"
+  | "lobby-codes-ip"
+  | "lobby-codes-all"
   | "sign-in"
   | "sign-in-account"
   | "sign-up"
@@ -41,6 +43,12 @@ export type LimitAction =
 export type CodeAction = "join-by-code" | "mint-race-token-new-guest";
 
 /**
+ * Who one room-code attempt counts against (#1035): the client (`requestSubject()`: guest or IP)
+ * and its address (`requestIpSubject()`, whatever cookie the request carries).
+ */
+export type CodeSubjects = { client: string; address: string };
+
+/**
  * One rule per web action, counted per subject (`requestSubject()`: guest or IP). The room-code
  * actions (#699, ADR 0020 amendment) let a class behind one address share one code:
  * `join-by-code` and `mint-race-token-new-guest` (a mint without a guest cookie) count per
@@ -62,6 +70,15 @@ export const LIMITS = {
   "mint-race-token": { max: 10, windowMs: 60_000 },
   "mint-race-token-new-guest": { max: 120, windowMs: 60_000 },
   "lobby-codes": { max: 20, windowMs: 60_000 },
+  // Room codes, behind `lobby-codes` (#1035, the #1009 pattern): the distinct codes tried from one
+  // client address (`requestIpSubject()`, so a fresh guest cookie adds no budget), then app-wide
+  // (one fixed subject), each counted once per code new to it in the window. A class behind one
+  // school address types one code, counted once; distinct codes come from typos and from several
+  // rooms opening at once. 60 is three classes of 30 opening their rooms in the same minute with a
+  // third of the students mistyping once, three times the per-client budget. 3000 app-wide is a
+  // thousand rooms opening in one minute with the same typo rate, far above the pilot's load.
+  "lobby-codes-ip": { max: 60, windowMs: 60_000 },
+  "lobby-codes-all": { max: 3000, windowMs: 60_000 },
   // Account entry points (#87, ADR 0009 "Hardening"): sign-in 30 per 15 min per client IP, then 10 per
   // 15 min per account (`signin:<usernameNormalized>`, counted only when the client was admitted; the
   // action and the Auth.js credentials callback both spend them); sign-up 10 per hour per client IP;
@@ -130,17 +147,28 @@ export function subjectKey(subject: string): string {
 
 /** Marker key of a (subject, code) pair the `lobby-codes` budget admitted in the window. */
 const CODE_ADMITTED = "lobby-code-admitted";
+/** The subject of the app-wide `lobby-codes-all` budget. */
+export const APP_SUBJECT = "all";
+
+/** The distinct-code budgets of one attempt, in order, each with its own admitted-code marker. */
+const CODE_BUDGETS = [
+  ["lobby-codes", CODE_ADMITTED],
+  ["lobby-codes-ip", `${CODE_ADMITTED}-ip`],
+  ["lobby-codes-all", `${CODE_ADMITTED}-all`],
+] as const;
 
 export type LimitVerdict = { ok: boolean; retryAfterMs: number };
 export type WebLimit = ((action: LimitAction, subject: string) => Promise<LimitVerdict>) & {
   /**
-   * One attempt of `subject` at room code `code` (`null`: unparsable) for `action`. A code new to
-   * the subject in the window spends one `lobby-codes` call first, atomically with its admission
-   * (a refused one is not admitted, so retrying it is refused again; concurrent first calls spend
-   * once, #701); `null` spends one on every call. Then the call counts
-   * against `action` per (subject, code). Fails open like `limit`.
+   * One attempt of `who` at room code `code` (`null`: unparsable) for `action`. Three distinct-code
+   * budgets come first, in order, each stopping the call when it refuses (#1035): `lobby-codes` per
+   * client, `lobby-codes-ip` per address, `lobby-codes-all` app-wide. A code new to a budget's
+   * subject in the window spends one call there, atomically with its admission (a refused one is
+   * not admitted, so retrying it is refused again; concurrent first calls spend once, #701); `null`
+   * spends one on every call. Then the call counts against `action` per (client, code). Fails open
+   * like `limit`.
    */
-  code(action: CodeAction, subject: string, code: string | null): Promise<LimitVerdict>;
+  code(action: CodeAction, who: CodeSubjects, code: string | null): Promise<LimitVerdict>;
   /**
    * Forgets the calls `subject` spent on `action` (#789: a new reset code clears its account's
    * redeem budget). Fails open like `limit`: a Redis error or timeout is one warning, never a throw.
@@ -164,11 +192,14 @@ export function createWebLimit({
   nodeEnv,
   warn = defaultWarn,
   timeoutMs = LIMIT_TIMEOUT_MS,
+  appSubject = APP_SUBJECT,
 }: {
   url: string | undefined;
   nodeEnv: "development" | "test" | "production";
   warn?: Warn;
   timeoutMs?: number;
+  /** The subject of the app-wide budget; tests give their own so parallel files never share it. */
+  appSubject?: string;
 }): WebLimit & { close(): void } {
   if (!url) {
     let warned = nodeEnv !== "production";
@@ -246,21 +277,29 @@ export function createWebLimit({
 
   const code = async (
     action: CodeAction,
-    subject: string,
+    who: CodeSubjects,
     roomCode: string | null,
   ): Promise<LimitVerdict> => {
-    if (roomCode === null) return limit("lobby-codes", subject);
-    const pair = subjectKey(`${subject}:${roomCode}`);
-    // One atomic call (#701): concurrent first calls of one pair spend the budget once.
-    const budget = await guarded(() =>
-      client().admit(
-        `lobby-codes:${subjectKey(subject)}`,
-        `${CODE_ADMITTED}:${pair}`,
-        LIMITS["lobby-codes"],
-      ),
-    );
-    if (!budget) return ALLOW;
-    if (!budget.ok) return { ok: false, retryAfterMs: budget.retryAfterMs };
+    const subjects = [who.client, who.address, appSubject];
+    for (const [i, [budget, marker]] of CODE_BUDGETS.entries()) {
+      const key = `${budget}:${subjectKey(subjects[i]!)}`;
+      // One atomic call per budget (#701): concurrent first calls of one code spend it once.
+      const verdict =
+        roomCode === null
+          ? await count(key, LIMITS[budget])
+          : await guarded(() =>
+              client().admit(
+                key,
+                `${marker}:${subjectKey(`${subjects[i]}:${roomCode}`)}`,
+                LIMITS[budget],
+              ),
+            );
+      // Redis down or slow: allowed now, without waiting on the remaining budgets.
+      if (!verdict) return ALLOW;
+      if (!verdict.ok) return { ok: false, retryAfterMs: verdict.retryAfterMs };
+    }
+    if (roomCode === null) return ALLOW;
+    const pair = subjectKey(`${who.client}:${roomCode}`);
     return (await count(`${action}:${pair}`, LIMITS[action])) ?? ALLOW;
   };
 

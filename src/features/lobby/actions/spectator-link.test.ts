@@ -50,12 +50,13 @@ vi.mock("@/features/identity", () => ({
 }));
 vi.mock("@/server/limiter", () => ({
   requestSubject: async () => "ip:203.0.113.9",
+  requestIpSubject: async () => "ip:203.0.113.9",
   limit: async (action: string, subject: string) => {
     state.calls.push(`limit:${action}:${subject}`);
     return { ok: !state.limited.has(action), retryAfterMs: 0 };
   },
-  limitCode: async (action: string, subject: string) => {
-    state.calls.push(`limitCode:${action}:${subject}`);
+  limitCode: async (action: string, who: { client: string; address: string }) => {
+    state.calls.push(`limitCode:${action}:${who.client}:${who.address}`);
     return { ok: !state.limited.has(action), retryAfterMs: 0 };
   },
 }));
@@ -222,7 +223,7 @@ describe("proveRoomCode (C13)", () => {
       ok: true,
     });
     expect([...state.proofs]).toEqual(["usr_guest1:lob_open"]);
-    expect(state.calls[0]).toBe("limitCode:join-by-code:ip:203.0.113.9");
+    expect(state.calls[0]).toBe("limitCode:join-by-code:ip:203.0.113.9:ip:203.0.113.9");
   });
 
   it.each([

@@ -3,7 +3,13 @@
 import { parseRoomCode, PROTOCOL_VERSION } from "@fifth-copy/protocol";
 import { env } from "@/env";
 import { ensureGuest, getAvatarUser, getViewer } from "@/features/identity";
-import { isGuestSubject, limit, limitCode, requestSubject } from "@/server/limiter";
+import {
+  isGuestSubject,
+  limit,
+  limitCode,
+  requestIpSubject,
+  requestSubject,
+} from "@/server/limiter";
 import { signRaceToken } from "@/server/race-token";
 import { codeProofStore } from "@/server/room-code-proof";
 import { findLobbyByCode } from "../queries/get-lobby-by-code";
@@ -16,8 +22,8 @@ import type { RaceTokenResult } from "../types";
 // first so a bad code never creates a guest; an unparsable input is `not-found`. `spectator: true`
 // mints a read-only `spectator` token for any viewer, the host included (#187). The
 // limit is checked first (#207, #699): `mint-race-token` per guest, or, without a guest cookie (a
-// student's first mint), per (IP, code) plus the IP's distinct-code budget, so a class behind one
-// address can all get a token. A refused call reads nothing and creates no guest.
+// student's first mint), per (IP, code) plus the distinct-code budgets of the IP and the app (#1035),
+// so a class behind one address can all get a token. A refused call reads nothing and creates no guest.
 // #999 C13: a mint is a proof of the code, so a minted viewer's `web:code-proof:<viewer>:<lobby>` is
 // written (24 h, best effort: the mint stands on the code it was given) and `getRaceSeat` serves this
 // viewer the code afterwards. `lobbyId`, when given, must be the code's lobby (`not-found` otherwise).
@@ -35,7 +41,11 @@ export async function mintRaceToken(input: {
   const subject = await requestSubject();
   const verdict = isGuestSubject(subject)
     ? await limit("mint-race-token", subject)
-    : await limitCode("mint-race-token-new-guest", subject, code);
+    : await limitCode(
+        "mint-race-token-new-guest",
+        { client: subject, address: await requestIpSubject() },
+        code,
+      );
   if (!verdict.ok) return { ok: false, error: "rate-limited" };
   const lobby = code ? await findLobbyByCode(code) : null;
   if (!lobby) return { ok: false, error: "not-found" };

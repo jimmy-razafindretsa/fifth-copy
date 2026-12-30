@@ -1,8 +1,6 @@
-import type { PrivacySection } from "./types";
-
 /**
- * Plain-language helpers shared by the conduct-rules test (#91) and the privacy-page test (#76): pure, no
- * dependency. Sentences split after `.`, `!` or `?` followed by a space, so the texts never abbreviate with a
+ * Plain-language helpers shared by the conduct-rules test (#91), the privacy-page test (#76) and the help
+ * content test (#395, moved here from the privacy feature): pure, no dependency. Sentences split after `.`, `!` or `?` followed by a space, so the texts never abbreviate with a
  * period ("article 32", never "s. 32").
  */
 
@@ -31,6 +29,13 @@ export const sentences = (paragraph: string) =>
 
 export const words = (text: string) => text.split(/\s+/).filter(Boolean);
 
+/** The shape the helpers read: a section of long-form text (privacy, terms, help). */
+export type TextSection = {
+  readonly heading: string;
+  readonly paragraphs: readonly string[];
+  readonly list?: readonly string[];
+};
+
 /** Every string a reader sees in the sections: headings, paragraphs and list items. */
-export const allText = (sections: readonly PrivacySection[]) =>
+export const allText = (sections: readonly TextSection[]) =>
   sections.flatMap((s) => [s.heading, ...s.paragraphs, ...(s.list ?? [])]);

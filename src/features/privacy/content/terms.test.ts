@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { termsEn } from "./terms.en";
 import { termsFr } from "./terms.fr";
-import { allText, LEGALESE, sentences, words } from "./plain-language";
+import { allText, LEGALESE, sentences, words } from "@/lib/plain-language";
 import { TERMS_UPDATED } from "./types";
 
 // Card #91 C2. Conduct rules shown on /privacy#rules (rendering: #80). Bible 2: short declarative sentences,

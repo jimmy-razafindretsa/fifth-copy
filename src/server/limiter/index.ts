@@ -53,6 +53,15 @@ export function limitCode(
   return webLimit().code(action, who, code);
 }
 
+/**
+ * The distinct-code budgets of the client, its address and the app for room code `code` alone
+ * (#1035), with no action bucket: spent before a room is read by its code where the caller has no
+ * code action (the lobby page, a guest's race token). A code already admitted costs nothing.
+ */
+export function admitRoomCode(who: CodeSubjects, code: string | null): Promise<LimitVerdict> {
+  return webLimit().admit(who, code);
+}
+
 /** Forgets the calls `subject` spent on `action` (#789); fails open. See `core.ts`. */
 export function clearLimit(action: LimitAction, subject: string): Promise<void> {
   return webLimit().clear(action, subject);

@@ -170,6 +170,13 @@ export type WebLimit = ((action: LimitAction, subject: string) => Promise<LimitV
    */
   code(action: CodeAction, who: CodeSubjects, code: string | null): Promise<LimitVerdict>;
   /**
+   * The three distinct-code budgets of `code` alone, without an action bucket (#1035): what a read
+   * of a room by its code spends (the lobby page, a guest's race token). A code already admitted
+   * for every subject costs nothing, so a class behind one address reloading its room's page is
+   * never refused. Fails open like `limit`.
+   */
+  admit(who: CodeSubjects, code: string | null): Promise<LimitVerdict>;
+  /**
    * Forgets the calls `subject` spent on `action` (#789: a new reset code clears its account's
    * redeem budget). Fails open like `limit`: a Redis error or timeout is one warning, never a throw.
    */
@@ -212,6 +219,7 @@ export function createWebLimit({
     };
     return Object.assign(disabled, {
       code: disabled,
+      admit: disabled,
       clear: async () => void (await disabled()),
       close: () => {},
     });
@@ -275,11 +283,11 @@ export function createWebLimit({
   const limit = async (action: LimitAction, subject: string): Promise<LimitVerdict> =>
     (await count(`${action}:${subjectKey(subject)}`, LIMITS[action])) ?? ALLOW;
 
-  const code = async (
-    action: CodeAction,
+  /** The distinct-code budgets in order; `undefined` when Redis failed open. */
+  const admitCodes = async (
     who: CodeSubjects,
     roomCode: string | null,
-  ): Promise<LimitVerdict> => {
+  ): Promise<LimitVerdict | undefined> => {
     const subjects = [who.client, who.address, appSubject];
     for (const [i, [budget, marker]] of CODE_BUDGETS.entries()) {
       const key = `${budget}:${subjectKey(subjects[i]!)}`;
@@ -295,10 +303,22 @@ export function createWebLimit({
               ),
             );
       // Redis down or slow: allowed now, without waiting on the remaining budgets.
-      if (!verdict) return ALLOW;
+      if (!verdict) return undefined;
       if (!verdict.ok) return { ok: false, retryAfterMs: verdict.retryAfterMs };
     }
-    if (roomCode === null) return ALLOW;
+    return ALLOW;
+  };
+
+  const admit = async (who: CodeSubjects, roomCode: string | null): Promise<LimitVerdict> =>
+    (await admitCodes(who, roomCode)) ?? ALLOW;
+
+  const code = async (
+    action: CodeAction,
+    who: CodeSubjects,
+    roomCode: string | null,
+  ): Promise<LimitVerdict> => {
+    const budgets = await admitCodes(who, roomCode);
+    if (!budgets?.ok || roomCode === null) return budgets ?? ALLOW;
     const pair = subjectKey(`${who.client}:${roomCode}`);
     return (await count(`${action}:${pair}`, LIMITS[action])) ?? ALLOW;
   };
@@ -307,5 +327,5 @@ export function createWebLimit({
     await guarded(() => client().clear(`${action}:${subjectKey(subject)}`));
   };
 
-  return Object.assign(limit, { code, clear, close: () => redis?.disconnect() });
+  return Object.assign(limit, { code, admit, clear, close: () => redis?.disconnect() });
 }

@@ -323,10 +323,10 @@ describe("requestSubject", () => {
     expect(await (await load())()).toBe("ip:unknown");
   });
 
-  it("takes the hop TRUSTED_PROXY_HOPS from the end, IP literals only (v6 lower-cased)", async () => {
+  it("takes the hop TRUSTED_PROXY_HOPS from the end, IP literals only (v6 on its /64, #1035)", async () => {
     expect(TRUSTED_PROXY_HOPS).toBe(1);
     state.headers = new Headers({ "x-forwarded-for": "203.0.113.1, 2001:DB8::7 " });
-    expect(await (await load())()).toBe("ip:2001:db8::7");
+    expect(await (await load())()).toBe("ip:2001:db8:0:0::/64");
   });
 
   it.each([
@@ -463,6 +463,36 @@ describe("createWebLimit.code: room-code attempts (#699, #1035, real Redis)", ()
     for (let i = 0; i < 30; i++) {
       expect((await limit.code("join-by-code", who(subject("off")), otherCode(i))).ok).toBe(true);
     }
+  });
+
+  it("#1035 C8: a class of 100 behind one address opening and reloading one room's page is never refused", async () => {
+    const limit = make({ url: redisUrl, nodeEnv: "test" });
+    const address = subject("c8-ip");
+    // Half the class holds guest cookies (their own client subject), half not (the address).
+    const clients = Array.from({ length: 100 }, (_, i) =>
+      who(i % 2 ? subject(`c8-${i}`) : address, address),
+    );
+    for (let reload = 0; reload < 5; reload++) {
+      const verdicts = await Promise.all(clients.map((c) => limit.admit(c, "KGB-4821")));
+      expect(verdicts.every((v) => v.ok)).toBe(true);
+    }
+    // The page admission spends the distinct-code budgets only, once for that address and code.
+    expect(await ipBudget(address)).toBe(1);
+    expect(await codeBudget(address)).toBe(1);
+    expect(await redis.exists(`${WEB_LIMITER_PREFIX}:rl:join-by-code:${address}:KGB-4821`)).toBe(0);
+  });
+
+  it("#1035 C7: the page admission refuses once the address budget is spent, and a known code still passes", async () => {
+    const limit = make({ url: redisUrl, nodeEnv: "test" });
+    const address = subject("c7-ip");
+    const max = LIMITS["lobby-codes-ip"].max;
+    for (let i = 0; i < max; i++) {
+      expect((await limit.admit(who(subject(`c7-${i}`), address), otherCode(i))).ok).toBe(true);
+    }
+    expect((await limit.admit(who(subject("c7-x"), address), otherCode(max))).ok).toBe(false);
+    expect((await limit.admit(who(subject("c7-y"), address), otherCode(1))).ok).toBe(true);
+    const off = make({ url: undefined, nodeEnv: "test" });
+    expect((await off.admit(who(subject("c7-off")), otherCode(1))).ok).toBe(true);
   });
 
   const ipBudget = (a: string) => redis.zcard(`${WEB_LIMITER_PREFIX}:rl:lobby-codes-ip:${a}`);

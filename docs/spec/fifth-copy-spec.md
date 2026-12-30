@@ -31,6 +31,8 @@
 3. Every student leaves a race knowing their **place, WPM, accuracy, and one thing to improve**.
 4. After 2 weeks of use, a student's profile clearly shows **progress over time**.
 
+How the classroom pilot measures each criterion (definitions, thresholds, procedures): [success-metrics.md](success-metrics.md).
+
 ---
 
 ## 2. World & story (kept simple for 12–17)

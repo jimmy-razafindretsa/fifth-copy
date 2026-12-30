@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   db: null as unknown,
   client: "guest:usr_a",
   limited: false,
+  /** Which limiter calls refuse: `limitCode`, `admit` (the distinct-code budgets) or a `limit` action. */
+  refuse: new Set<string>(),
   calls: [] as { action: string; client: string; address: string; code: string | null }[],
 }));
 
@@ -34,7 +36,14 @@ vi.mock("@/server/limiter", () => ({
   requestSubject: async () => state.client,
   requestIpSubject: async () => "ip:198.51.100.4",
   isGuestSubject: (s: string) => s.startsWith("guest:"),
-  limit: async () => ({ ok: true, retryAfterMs: 0 }),
+  limit: async (action: string, subject: string) => {
+    state.calls.push({ action, client: subject, address: "", code: null });
+    return { ok: !state.refuse.has(action), retryAfterMs: 0 };
+  },
+  admitRoomCode: async (who: { client: string; address: string }, code: string | null) => {
+    state.calls.push({ action: "admit", ...who, code });
+    return { ok: !state.refuse.has("admit"), retryAfterMs: 0 };
+  },
   limitCode: async (
     action: string,
     who: { client: string; address: string },
@@ -55,6 +64,7 @@ beforeEach(() => {
   state.db = fake.db;
   state.client = "guest:usr_a";
   state.limited = false;
+  state.refuse = new Set();
   state.calls = [];
   fake.seedLobby({ id: "lob_open", code: "KGB-4821", status: "WAITING", hostUserId: "usr_host" });
 });
@@ -98,6 +108,26 @@ describe("room-code checks pass the client and its address (#1035 C5)", () => {
       },
     ]);
   });
+
+  it("mintRaceToken with a guest cookie spends its own budget and the distinct-code budgets (C5)", async () => {
+    expect((await mintRaceToken({ code: "KGB-4821" })).ok).toBe(true);
+    expect(state.calls).toEqual([
+      { action: "mint-race-token", client: "guest:usr_a", address: "", code: null },
+      { action: "admit", client: "guest:usr_a", address: "ip:198.51.100.4", code: "KGB-4821" },
+    ]);
+  });
+
+  it.each(["mint-race-token", "admit"])(
+    "a guest's mint refused by %s is rate-limited before the room is read (C5)",
+    async (refused) => {
+      state.refuse.add(refused);
+      await expect(mintRaceToken({ code: "KGB-4821" })).resolves.toEqual({
+        ok: false,
+        error: "rate-limited",
+      });
+      expect(fake.db.lobby.findUnique).not.toHaveBeenCalled();
+    },
+  );
 
   it("an unparsable code is still checked with both subjects, and a refusal reads no lobby", async () => {
     state.limited = true;

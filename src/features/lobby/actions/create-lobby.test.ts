@@ -24,6 +24,9 @@ const state = vi.hoisted(() => ({
   jar: new Map<string, { value: string }>(),
   db: null as unknown,
   raceUrl: "http://127.0.0.1:1",
+  /** #1035 C11: the limiter calls made, and the actions that refuse. */
+  limits: [] as string[],
+  refuse: new Set<string>(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -35,6 +38,14 @@ vi.mock("next/headers", () => ({
     set: (name: string, value: string) => void state.jar.set(name, { value }),
     delete: (name: string) => void state.jar.delete(name),
   }),
+  headers: async () => new Headers({ "x-forwarded-for": "198.51.100.4" }),
+}));
+vi.mock("@/server/limiter", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/limiter")>()),
+  limit: async (action: string, subject: string) => {
+    state.limits.push(`${action}:${subject}`);
+    return { ok: !state.refuse.has(action), retryAfterMs: 1_000 };
+  },
 }));
 vi.mock("@/env", () => ({
   env: {
@@ -64,6 +75,8 @@ describe("createLobby", () => {
   });
   beforeEach(() => {
     state.jar.clear();
+    state.limits = [];
+    state.refuse = new Set();
     state.raceUrl = stub.url;
     stub.requests.length = 0;
     stub.reply(() => ({ status: 200, body: opened }));
@@ -141,6 +154,26 @@ describe("createLobby", () => {
         expect(state.jar.size).toBe(0);
       },
     );
+
+    it("#1035 C11: a visitor without an identity spends guest-create per address before the guest", async () => {
+      await expect(createLobby()).resolves.toMatchObject({ ok: true });
+      expect(state.limits).toEqual(["guest-create:ip:198.51.100.4"]);
+      expect(fake.db.user.create).toHaveBeenCalledTimes(1);
+      // A viewer who already has an identity does not spend it.
+      state.limits = [];
+      await expect(createLobby()).resolves.toMatchObject({ ok: true });
+      expect(state.limits).toEqual([]);
+      expect(fake.db.user.create).toHaveBeenCalledTimes(1);
+    });
+
+    it("#1035 C11: a refused guest-create is rate-limited: no user, no lobby, no room", async () => {
+      state.refuse.add("guest-create");
+      await expect(createLobby()).resolves.toEqual({ ok: false, error: "rate-limited" });
+      expect(fake.db.user.create).not.toHaveBeenCalled();
+      expect(fake.db.lobby.create).not.toHaveBeenCalled();
+      expect(stub.requests).toHaveLength(0);
+      expect(state.jar.size).toBe(0);
+    });
 
     it("C4: a 500 deletes the lobby row and returns race-server-unavailable", async () => {
       stub.reply(() => ({ status: 500 }));

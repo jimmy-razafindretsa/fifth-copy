@@ -7,6 +7,7 @@ import {
   RESET_CODE_TTL_MS,
 } from "@/features/identity";
 import { getT } from "@/i18n";
+import { admitRoomCode, requestIpSubject, requestSubject } from "@/server/limiter";
 import { findLobbyByCode } from "../queries/get-lobby-by-code";
 import { LobbyLive } from "./lobby-live";
 import { ResetDocket } from "./reset-docket";
@@ -15,7 +16,9 @@ import styles from "./lobby.module.css";
 /**
  * `/lobby/[code]` (ARCHITECTURE 8.1, 8.3): the shell renders on the server, the roll connects in
  * the client leaf. Only a canonical code (`KGB-4821`) of an existing lobby renders; anything else is
- * `notFound()`. A closed lobby still renders: its token request answers `closed` as an error line. The
+ * `notFound()`. The room-code admission of the client, its address and the app (#1035, ADR 0020) is
+ * spent before the lookup; a refusal is the same `notFound()` as a code with no room, and a code
+ * already admitted costs nothing, so a class reloading its room is never refused. A closed lobby still renders: its token request answers `closed` as an error line. The
  * kicker names the room's type from the row (`Lobby.type`, #105), and so does the docket's LOBBY row
  * (#114): `setLobbyType` revalidates this page, so both follow the host's change. The host's
  * `PASSWORD RESET` docket (#790) renders only for the lobby's host, signed in as an account flagged a
@@ -25,6 +28,8 @@ import styles from "./lobby.module.css";
 export async function LobbyScreen({ code }: { code: string }) {
   const parsed = roomCodeSchema.safeParse(code);
   if (!parsed.success) notFound();
+  const who = { client: await requestSubject(), address: await requestIpSubject() };
+  if (!(await admitRoomCode(who, parsed.data)).ok) notFound();
   const lobby = await findLobbyByCode(parsed.data);
   if (!lobby) notFound();
 

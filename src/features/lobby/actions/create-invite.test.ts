@@ -103,9 +103,9 @@ describe("createInvite (C1)", () => {
     expect(state.calls).toEqual([]);
   });
 
-  it("an unknown or unparsable room code is not-found; nothing is written", async () => {
-    expect(await createInvite({ code: "QQQ-0000" })).toEqual({ ok: false, error: "not-found" });
-    expect(await createInvite({ code: "nope" })).toEqual({ ok: false, error: "not-found" });
+  it("an unknown or unparsable room code is not-host, as someone else's room (#1035 C10); nothing is written", async () => {
+    expect(await createInvite({ code: "QQQ-0000" })).toEqual({ ok: false, error: "not-host" });
+    expect(await createInvite({ code: "nope" })).toEqual({ ok: false, error: "not-host" });
     expect(state.calls).not.toContain("put");
   });
 

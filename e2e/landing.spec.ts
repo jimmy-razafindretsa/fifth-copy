@@ -390,8 +390,8 @@ test.describe("landing page (#497)", () => {
     for (const name of ["PLAY", "LEARN", "AEGIS CORP."]) {
       await expect(footer.getByRole("navigation", { name })).toBeVisible();
     }
-    // #943: the locker is back in PLAY
-    await expect(footer.getByRole("navigation").getByRole("link")).toHaveCount(7);
+    // #943: the locker is back in PLAY; #395: For teachers is back in LEARN
+    await expect(footer.getByRole("navigation").getByRole("link")).toHaveCount(8);
     await expect(footer.getByRole("list")).toHaveCount(0);
     await expect(footer.getByText("BUILT BYAEGIS CORP.")).toBeVisible();
     await expect(

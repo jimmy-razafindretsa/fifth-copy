@@ -14,9 +14,10 @@ privacy note. Measurements use only what the product records today; what it cann
 
 **Pilot scope, used by every query.** The pilot is one class with one adult host. A query reads the races the pilot
 host started (`Race.hostUserId` = the host's account id, passed as `:'host'`) between the pilot's first and last day
-(`:'from'`, `:'to'`, timestamps). The host's own results are left out. The queries run in a read-only SQL session
-on the production Postgres (Railway, the database's query tab, or `psql` with the read URL), with the psql
-variables set first, for example `\set host '<account id>'`. The account id is an input, never an output.
+(`:'from'`, `:'to'`, timestamps). The host's own results are left out. The queries run in a read-only `psql`
+session on the production Postgres (the read URL from Railway), with the psql variables set first, for example
+`\set host '<account id>'`; in a client without psql variables (Railway's query tab), type the three values in
+their place. The account id is an input, never an output.
 
 **Counted rule.** A counted result is the product's own rule (ADR 0008, `src/features/stats/queries/counted-where.ts`):
 a human desk (`isBot` false), not flagged (`suspicious` false), `status` in `COUNTED_STATUSES`
@@ -103,15 +104,19 @@ FROM firsts;
   reported as shares.
 
 ```sql
--- Query 2: the pilot's races, their size and end (one row per race, no id).
-SELECT r."startedAt", r."endedAt", r."lobbySize", r."endReason",
-       CASE WHEN count(rr.*) FILTER (WHERE NOT rr."isBot") < 5 THEN 'fewer than 5'
-            ELSE count(rr.*) FILTER (WHERE NOT rr."isBot")::text END AS humans
-FROM "Race" r
-LEFT JOIN "RaceResult" rr ON rr."raceId" = r."id"
-WHERE r."hostUserId" = :'host' AND r."startedAt" BETWEEN :'from' AND :'to'
-GROUP BY r."id", r."startedAt", r."endedAt", r."lobbySize", r."endReason"
-ORDER BY r."startedAt";
+-- Query 2: the pilot's races, their size, end and human desks without the host (one row per race, no id).
+WITH races AS (
+  SELECT r."startedAt", r."endedAt", r."lobbySize", r."endReason",
+         count(rr.*) FILTER (WHERE NOT rr."isBot" AND rr."userId" IS DISTINCT FROM r."hostUserId") AS n
+  FROM "Race" r
+  LEFT JOIN "RaceResult" rr ON rr."raceId" = r."id"
+  WHERE r."hostUserId" = :'host' AND r."startedAt" BETWEEN :'from' AND :'to'
+  GROUP BY r."id", r."startedAt", r."endedAt", r."lobbySize", r."endReason"
+)
+SELECT "startedAt", "endedAt", "lobbySize", "endReason",
+       CASE WHEN n < 5 THEN 'fewer than 5' ELSE n::text END AS humans
+FROM races
+ORDER BY "startedAt";
 ```
 
 ## 3. Results after every race
@@ -176,8 +181,9 @@ FROM races;
   2. Run query 5 below: the `stats.rollup` and `race.void` runs over the window, by status.
   3. Survey question (day 15, #432): "Open your Personnel file. Does it show that you got better since the first
      week? yes / no / I can't tell".
-  4. Write the three results on the #432 sheet; on a `FAILED` run, read its `error` and the worker's logs
-     (`docs/ops/runbook.md` "Errors") before judging (b).
+  4. Write the three results on the #432 sheet ((a) as pass or fail only while the class is under 30 typists, see
+     [Privacy](#privacy)); on a `FAILED` run, read its `error` and the worker's logs (`docs/ops/runbook.md`
+     "Errors") before judging (c).
 - **Source:** `prisma/schema/race.prisma` (`RaceResult.cleanWpm`, `createdAt`), `prisma/schema/stats.prisma`
   (`PersonalBest`), `prisma/schema/jobs.prisma` (`JobRun`), `src/features/stats/queries/counted-where.ts`,
   `src/features/stats/jobs/rollup-char-stats.ts`, `src/features/stats/components/performance-curve.tsx`.
@@ -231,9 +237,13 @@ median or percentile), never a row about one student.
   last races (query 4), and never in its output; no query outputs a user id, a name, a lobby code or one student's
   figure.
 - **Small groups.** A share over fewer than 5 typists is reported as "fewer than 5", never as a number (queries 2,
-  3 and 4 print the words themselves). This follows ADR 0023 for an operator's report: aggregates only, nobody
-  identifiable. The product's own population statistics keep ADR 0023's 30-typist floor; these readings are not
-  shown in the product, are read by the owner only, and go into #432 as shares.
+  3 and 4 print the words themselves; the floor of 5 is this card's own rule, not ADR 0023's). ADR 0023 is not
+  relaxed here: a statistic about other typists that the product shows still needs its 30-typist floor, its
+  smoothing and no count, and its class scope stays out. These readings are not product statistics but the
+  operator's read-only reads of the database (`docs/privacy/pia.md` risk 8): run and seen by the owner only, never
+  shown in the product, to the students or to the class. A share about the pilot's typists (query 4) goes into #432,
+  a public issue, only as the pass or fail of its threshold while the class is under 30 typists; the figure stays
+  in the owner's private pilot notes.
 - **Logs.** `/health` and the `metrics` line hold numbers and one boolean; `tick.late` holds an opaque lobby id;
   `error.report` lines hold no header, cookie, path, name, code or token (ADR 0028). They stay in Railway's logs for
   its retention only.

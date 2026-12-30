@@ -156,6 +156,9 @@ describe("success metrics doc (#431)", () => {
       expect(privacy, ref).toContain(ref);
     }
     expect(privacy).toMatch(/fewer than 5/);
+    // The owner's floor of 5 never stands in for ADR 0023's: product statistics keep 30 typists.
+    expect(privacy).toMatch(/30-typist floor/);
+    expect(privacy).not.toMatch(/follows ADR 0023/i);
     expect(privacy).toMatch(/nothing new is collected/i);
     expect(sqlBlocks.length).toBeGreaterThan(2);
     for (const sql of sqlBlocks) {

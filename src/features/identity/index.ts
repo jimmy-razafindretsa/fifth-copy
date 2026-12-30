@@ -58,6 +58,8 @@ export { deleteUser } from "./delete/delete-user";
 export { deleteMyData } from "./actions/delete-my-data";
 export { getDeletionConfirmation } from "./queries/deletion-confirmation";
 export type { DeleteMyDataResult } from "./actions/delete-my-data-state";
+// What a guest types to confirm the deletion; the privacy page names it (#1033).
+export { GUEST_CONFIRMATION } from "./actions/delete-my-data-state";
 export {
   registerDeletionStep,
   registerDeletionSteps,

@@ -36,6 +36,10 @@ export { BOT_LEVEL_WPM } from "@fifth-copy/engine";
 /** 30 desks in the waiting-room ring, one for the host (or, while the host watches, #876, for a typist). */
 export const MAX_BOTS = 29;
 
+/** Seated typists a race needs to start, bots included (#166): the race server's START guard, the
+ * lobby's START button and the teacher help (#395) read this one number. */
+export const MIN_TYPISTS_TO_START = 2;
+
 /** The engine owns the error modes (ADR 0007); this only mirrors its type for parsing. */
 const errorModeSchema = z.enum(["continue", "block"]) satisfies z.ZodType<ErrorMode>;
 

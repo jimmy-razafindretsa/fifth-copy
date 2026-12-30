@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { GUEST_CONFIRMATION } from "@/features/identity";
 import { privacyContentFor } from "./index";
-import { allText, LEGALESE, sentences, words } from "./plain-language";
+import { allText, LEGALESE, sentences, words } from "@/lib/plain-language";
 import { privacyEn } from "./privacy.en";
 import { privacyFr } from "./privacy.fr";
 import { termsEn } from "./terms.en";

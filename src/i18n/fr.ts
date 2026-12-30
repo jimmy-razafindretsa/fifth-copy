@@ -292,6 +292,26 @@ export const fr = {
     rulesUpdated: "RÈGLES MISES À JOUR · {date}",
     backToTop: "RETOUR EN HAUT ↑",
   },
+  /** Le cadre des pages d'aide (#395, bible 14.3 « Help pages ») : étiquettes seulement (ADR 0010). */
+  help: {
+    tocLabel: "Sur cette page",
+    tocTag: "SOMMAIRE",
+    backToTop: "RETOUR EN HAUT ↑",
+    step: "ÉTAPE {n}",
+    links: { welcome: "OUVRIR L'ACCUEIL →", reset: "PAGE DE RÉINITIALISATION →" },
+    teachers: {
+      title: "POUR LES ENSEIGNANTS",
+      kicker: "MINISTÈRE DE LA DACTYLO · DOSSIER DE L'HÔTE",
+      heading: "COMMENT TENIR UNE COURSE EN CLASSE",
+      intro:
+        "Cette page t'explique comment lancer une course de dactylo pour ta classe. La première section suffit ; le reste répond aux questions qui viennent après.",
+      rows: [
+        ["FORMULAIRE", "H-1"],
+        ["POUR", "L'HÔTE"],
+        ["À LIRE D'ABORD", "LA PREMIÈRE SECTION"],
+      ],
+    },
+  },
   guide: {
     title: "COMMENT LE TAPER",
     kicker: "MINISTÈRE DE LA DACTYLO · GUIDE DE FRAPPE",

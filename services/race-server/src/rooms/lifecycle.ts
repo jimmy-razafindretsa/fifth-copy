@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { charsOf, normalizeTypeable, type PlayerStatus } from "@fifth-copy/engine";
 import {
   MAX_RACE_MS,
+  MIN_TYPISTS_TO_START,
   PROTOCOL_VERSION,
   startRaceResponseSchema,
   type EndReason,
@@ -114,7 +115,7 @@ export const canStart = (phase: Phase): boolean => phase === "waiting" || phase 
  */
 export function autoStartEligible(room: Pick<RoomState, "phase" | "settings" | "seated">): boolean {
   if (room.phase !== "waiting" || room.settings.lobbyType !== "public") return false;
-  return room.seated.length >= 2 && room.seated.some(({ isBot }) => !isBot);
+  return room.seated.length >= MIN_TYPISTS_TO_START && room.seated.some(({ isBot }) => !isBot);
 }
 
 /** Who starts a race: the host's socket (`host:start`), or the room's own clock (#814). */
@@ -487,7 +488,7 @@ export function createLifecycle({
     }
     // `not-waiting`: a race is on (loading, countdown or running).
     if (!canStart(room.phase)) return { ok: false, error: "not-waiting" } as const;
-    if (room.seated.length < 2) return { ok: false, error: "too-few" } as const;
+    if (room.seated.length < MIN_TYPISTS_TO_START) return { ok: false, error: "too-few" } as const;
 
     const raceId = randomUUID();
     let text;

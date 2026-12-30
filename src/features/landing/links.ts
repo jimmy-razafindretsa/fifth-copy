@@ -41,6 +41,8 @@ export const LINKS: ShippedLinks & Partial<Record<HeldBackLink, string>> = {
   rooms: "/welcome#rooms",
   // the locker shipped with #943 (bible 14.2): `OPEN THE LOCKER →` is back on the landing (#875)
   locker: "/locker",
+  // the teacher quick-start shipped with #395: `For teachers` is back in the footer's LEARN column
+  teachers: "/help/teachers",
 };
 
 export type SocialKey = "github" | "linkedin" | "discord" | "youtube";

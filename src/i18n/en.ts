@@ -293,6 +293,29 @@ export const en = {
     rulesUpdated: "RULES UPDATED · {date}",
     backToTop: "BACK TO THE TOP ↑",
   },
+  /**
+   * The help pages' chrome (#395, bible 14.3 "Help pages"): labels only; the long-form text lives in
+   * `src/features/help/content` (ADR 0010). `teachers` is the head of `/help/teachers`.
+   */
+  help: {
+    tocLabel: "On this page",
+    tocTag: "CONTENTS",
+    backToTop: "BACK TO THE TOP ↑",
+    step: "STEP {n}",
+    links: { welcome: "OPEN THE FRONT DESK →", reset: "THE RESET PAGE →" },
+    teachers: {
+      title: "FOR TEACHERS",
+      kicker: "MINISTRY OF TYPING · HOST'S FILE",
+      heading: "HOW TO HOST A CLASS RACE",
+      intro:
+        "This page tells you how to run a typing race for your class. The first section is enough; the rest answers the questions that come after.",
+      rows: [
+        ["FORM", "H-1"],
+        ["FOR", "THE HOST"],
+        ["READ FIRST", "THE FIRST SECTION"],
+      ],
+    },
+  },
   /** `/invite/[token]` (#809, bible 14.3): the invitation screen and the refusal screen. */
   guide: {
     title: "HOW TO TYPE IT",

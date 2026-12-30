@@ -86,7 +86,7 @@ export const privacyEn: readonly PrivacySection[] = [
     paragraphs: [
       "You can ask us to delete all your data. Ask your teacher or your school office. They pass your request to the person in charge.",
       "You do not have to give an email or any other information. You get an answer within 30 days.",
-      "You can also delete your data yourself, in the Account part of your settings. You confirm by typing your username.",
+      "You can also delete your data yourself, in the Account part of your settings. If you have an account, you confirm by typing your username. If you play as a guest, you type the word (DELETE).",
       "After the deletion, a copy stays in the backups for 14 days at most. Then it is gone.",
     ],
   },

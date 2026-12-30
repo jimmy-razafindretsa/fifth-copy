@@ -87,7 +87,7 @@ export const privacyFr: readonly PrivacySection[] = [
     paragraphs: [
       "Tu peux demander qu'on efface toutes tes données. Demande à ton enseignant ou au secrétariat de ton école. Ils transmettent ta demande à la personne responsable.",
       "Tu n'as pas à donner de courriel ni d'autre information. Tu reçois une réponse dans les 30 jours.",
-      "Tu peux aussi effacer tes données toi-même, dans la partie Compte de tes réglages. Tu confirmes en tapant ton nom d'utilisateur.",
+      "Tu peux aussi effacer tes données toi-même, dans la partie Compte de tes réglages. Si tu as un compte, tu confirmes en tapant ton nom d'utilisateur. Si tu joues en invité, tu tapes le mot (DELETE).",
       "Après l'effacement, une copie reste dans les sauvegardes pendant 14 jours au plus. Ensuite, elle disparaît.",
     ],
   },

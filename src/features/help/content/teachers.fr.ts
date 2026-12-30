@@ -19,7 +19,7 @@ export const teachersFr: HelpDoc = [
       "Les élèves ouvrent l'accueil à leur propre ordinateur. Ils tapent le code sous {label:landing.actions.joinWithCode} et appuient sur {label:landing.actions.join}.",
       "Pour le grand écran, appuie sur {label:lobby.watchLinks.newLink} et ouvre ce lien sur l'ordinateur du projecteur. Il montre la course, jamais le code de la salle.",
       "Vérifie les rangées du {label:lobby.settings.name}, ou garde-les telles quelles. Appuie sur {label:lobby.settings.form.addBot} si tu veux des bots dans la course.",
-      "Quand la classe est sur la liste, appuie sur {label:lobby.start.button}. Tant que la salle manque de dactylos, le bouton affiche {label:lobby.start.needTwo}.",
+      "Quand la classe est sur la liste, appuie sur {label:lobby.start.button}. Tant que la salle a moins de {n:minTypists} dactylos, le bouton affiche {label:lobby.start.needTwo}.",
     ],
     link: "welcome",
   },

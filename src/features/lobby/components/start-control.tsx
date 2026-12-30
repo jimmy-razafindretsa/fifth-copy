@@ -1,3 +1,4 @@
+import { MIN_TYPISTS_TO_START } from "@fifth-copy/protocol";
 import { cn } from "@/lib/cn";
 import { InlineError } from "./inline-error";
 import type { LobbyLabels } from "./lobby-labels";
@@ -8,7 +9,7 @@ import styles from "./lobby.module.css";
 export type StartError = keyof LobbyLabels["start"]["errors"];
 
 /** A race needs two seated typists, bots included (ARCHITECTURE 7.1, the server rule of #166). */
-export const MIN_TYPISTS = 2;
+export const MIN_TYPISTS = MIN_TYPISTS_TO_START;
 
 const NOTE_ID = "lobby-start-note";
 const ERROR_ID = "lobby-start-error";

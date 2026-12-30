@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_BOTS } from "@fifth-copy/protocol";
+import { MAX_BOTS, MIN_TYPISTS_TO_START } from "@fifth-copy/protocol";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
 import { allText, LEGALESE, sentences, words } from "@/lib/plain-language";
@@ -207,19 +207,27 @@ describe("teacher help: numbers come from the code (C5)", () => {
     },
   );
 
-  it("the start rule quotes the START refusal label, and the race server needs that many typists", () => {
-    // no exported constant: the race server's guard is the source (bots count: `seated` holds them)
-    const lifecycle = source("services/race-server/src/rooms/lifecycle.ts");
-    expect(lifecycle).toMatch(
-      /if \(room\.seated\.length < 2\) return \{ ok: false, error: "too-few" \}/,
+  it("the start rule states MIN_TYPISTS_TO_START, the number the race server and the lobby read", () => {
+    expect(HELP_NUMBERS.minTypists).toBe(MIN_TYPISTS_TO_START);
+    // the race server's START guard and the lobby's START button read the same constant
+    expect(source("services/race-server/src/rooms/lifecycle.ts")).toMatch(
+      /if \(room\.seated\.length < MIN_TYPISTS_TO_START\) return \{ ok: false, error: "too-few" \}/,
     );
-    expect(en.lobby.start.needTwo).toMatch(/^TWO TYPISTS/);
-    expect(fr.lobby.start.needTwo).toMatch(/DEUX DACTYLOS$/);
+    expect(source("src/features/lobby/components/start-control.tsx")).toMatch(
+      /MIN_TYPISTS = MIN_TYPISTS_TO_START/,
+    );
+    expect(rendered(teachersEn, "one-minute", en)).toContain(
+      `fewer than ${MIN_TYPISTS_TO_START} typists`,
+    );
+    expect(rendered(teachersFr, "one-minute", fr)).toContain(
+      `moins de ${MIN_TYPISTS_TO_START} dactylos`,
+    );
+    // the refusal label it quotes, from the catalog of the same language
     for (const doc of [teachersFr, teachersEn]) {
       expect(labelsOf(doc, "one-minute")).toContain("lobby.start.needTwo");
     }
-    expect(rendered(teachersEn, "one-minute", en)).toContain("TWO TYPISTS NEEDED");
-    expect(rendered(teachersFr, "one-minute", fr)).toContain("IL FAUT DEUX DACTYLOS");
+    expect(rendered(teachersEn, "one-minute", en)).toContain(en.lobby.start.needTwo);
+    expect(rendered(teachersFr, "one-minute", fr)).toContain(fr.lobby.start.needTwo);
   });
 });
 

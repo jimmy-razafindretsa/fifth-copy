@@ -19,7 +19,7 @@ export const teachersEn: HelpDoc = [
       "Students open the front desk at their own computer. They type the code under {label:landing.actions.joinWithCode} and press {label:landing.actions.join}.",
       "For the big screen, press {label:lobby.watchLinks.newLink} and open that link on the projector's computer. It shows the race, never the room code.",
       "Check the rows of {label:lobby.settings.name}, or keep them as they are. Press {label:lobby.settings.form.addBot} if you want bots in the race.",
-      "When the class is on the roll, press {label:lobby.start.button}. While the room is short of typists, the button reads {label:lobby.start.needTwo}.",
+      "When the class is on the roll, press {label:lobby.start.button}. While the room has fewer than {n:minTypists} typists, the button reads {label:lobby.start.needTwo}.",
     ],
     link: "welcome",
   },

@@ -1,4 +1,4 @@
-import { MAX_BOTS } from "@fifth-copy/protocol";
+import { MAX_BOTS, MIN_TYPISTS_TO_START } from "@fifth-copy/protocol";
 import { RESET_CODE_LENGTH, RESET_CODE_TTL_MS } from "@/features/identity";
 
 /**
@@ -8,6 +8,8 @@ import { RESET_CODE_LENGTH, RESET_CODE_TTL_MS } from "@/features/identity";
 export const HELP_NUMBERS = {
   /** Bots a room may seat (`MAX_BOTS`, the protocol schema's limit). */
   maxBots: MAX_BOTS,
+  /** Seated typists, bots included, a race needs before START (the race server's guard). */
+  minTypists: MIN_TYPISTS_TO_START,
   /** Characters in a teacher reset code (#788). */
   resetCodeLength: RESET_CODE_LENGTH,
   /** Minutes a teacher reset code stays valid (#788). */

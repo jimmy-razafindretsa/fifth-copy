@@ -173,7 +173,7 @@ describe("the status slot, phase by phase (#561 C4)", () => {
         />,
       ),
     );
-    expect(frHtml.replace(/<[^>]+>/g, "")).toBe("LA SALLE EST PERDUE · RETOUR AU VESTIAIRE");
+    expect(frHtml.replace(/<[^>]+>/g, "")).toBe("LA SALLE EST PERDUE · RETOUR À LA SALLE D'ATTENTE");
   });
 
   it("#235 C5 race.presence in both catalogs", () => {
@@ -183,7 +183,7 @@ describe("the status slot, phase by phase (#561 C4)", () => {
     });
     expect(fr.race.presence).toEqual({
       roomLost: "LA SALLE EST PERDUE",
-      backToLobby: "RETOUR AU VESTIAIRE",
+      backToLobby: "RETOUR À LA SALLE D'ATTENTE",
     });
   });
 

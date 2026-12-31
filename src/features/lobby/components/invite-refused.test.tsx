@@ -63,6 +63,6 @@ describe("refusal screen (#809 C3)", () => {
     expect(html).toContain(">REFUSÉ<");
     expect(html).toContain(">LIEN UTILISÉ OU EXPIRÉ<");
     expect(html).toContain("Demande un nouveau lien à l&#x27;hôte, ou entre le code de la salle.");
-    expect(html).toContain(">AU RAPPORT À TON BUREAU</a>");
+    expect(html).toContain(">PRÉSENTE-TOI À TON BUREAU</a>");
   });
 });

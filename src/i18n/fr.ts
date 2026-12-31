@@ -42,7 +42,7 @@ export const fr = {
     kicker: "MINISTÈRE DE LA DACTYLO · BUREAU 05 · 1978",
     tagline: "TYPE FAST · TYPE FIRST",
     pitch:
-      "Trente bureaux. Un seul message. Tout le monde tape la même copie, et la plus rapide et la plus propre remporte la médaille.",
+      "Trente bureaux. Un seul message. Tout le monde tape la même copie, et la copie la plus rapide et sans faute remporte la médaille.",
     tape: {
       hint: "ESSAIE LES TOUCHES · CLIQUE ET TAPE",
       again: "↺ ENCORE",
@@ -80,7 +80,7 @@ export const fr = {
       submit: "REGARDER →",
       pending: "OUVERTURE…",
       note: "Les cellulaires regardent du fond de la salle. On tape à un bureau.",
-      invalid: "Entrez un code comme KGB-4821 ou collez un lien de spectateur",
+      invalid: "Entre un code comme KGB-4821 ou colle un lien de spectateur",
     },
     /** Le registre des salles ouvertes sous le code (#807, bible 14.1). */
     rooms: {
@@ -446,7 +446,7 @@ export const fr = {
       stamp: "REFUSÉ",
       stamp2: "LIEN UTILISÉ OU EXPIRÉ",
       body: "Demande un nouveau lien à l'hôte, ou entre le code de la salle.",
-      home: "AU RAPPORT À TON BUREAU",
+      home: "PRÉSENTE-TOI À TON BUREAU",
     },
   },
   lobby: {
@@ -762,7 +762,7 @@ export const fr = {
     didYouKnow: [
       "La précision bat la vitesse : chaque faute te coûte le temps de la remarquer.",
       "Garde les yeux sur le texte, pas sur tes doigts.",
-      "Pose tes doigts sur la rangée de repos : A S D F et J K L M.",
+      "Pose tes doigts sur la rangée de repos : A S D F et J K L ;.",
       "Une Pause cigarette brouille le texte : continue de mémoire, ça part en quelques secondes.",
       "Garde l'Exemption pour un long mot à venir : elle retire des mots de ton propre texte.",
       "La Paperasse supplémentaire frappe toujours le premier. Sers-t'en quand il prend de l'avance.",
@@ -809,7 +809,7 @@ export const fr = {
     /** Presence (#235, bible 7.4 notice row): the room went away under a seated page (#204). */
     presence: {
       roomLost: "LA SALLE EST PERDUE",
-      backToLobby: "RETOUR AU VESTIAIRE",
+      backToLobby: "RETOUR À LA SALLE D'ATTENTE",
     },
     errors: {
       prefix: "RETOURNÉ ·",
@@ -1105,7 +1105,7 @@ export const fr = {
       form: "FORMULAIRE 1-K",
       tag: "PREMIÈRE COURSE",
       title: "QUEL CLAVIER EST SUR TON BUREAU ?",
-      body: "Choisis celui sur lequel tu tapes, pour que ta carte de chaleur marque les bonnes touches. Tu pourras le changer dans les Réglages.",
+      body: "Choisis celui sur lequel tu tapes, pour que ta carte des fautes marque les bonnes touches. Tu pourras le changer dans les Réglages.",
       later: "PLUS TARD",
     },
     avatar: {

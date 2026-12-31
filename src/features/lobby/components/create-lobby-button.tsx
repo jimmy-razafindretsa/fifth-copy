@@ -14,9 +14,15 @@ export function makeCreateAction(navigate: (href: string) => void) {
   return async function create(): Promise<CreateState> {
     try {
       const result = await createLobby();
-      // invalid-settings cannot come from this fixed call: no catalog line of its own.
+      // invalid-settings cannot come from this fixed call; neither has rate-limited a catalog line
+      // of its own (as join-by-code).
       if (!result.ok)
-        return { error: result.error === "invalid-settings" ? "generic" : result.error };
+        return {
+          error:
+            result.error === "invalid-settings" || result.error === "rate-limited"
+              ? "generic"
+              : result.error,
+        };
       navigate(`/lobby/${result.code}`);
       return { error: null };
     } catch {

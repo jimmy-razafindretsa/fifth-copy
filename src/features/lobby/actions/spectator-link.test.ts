@@ -50,12 +50,13 @@ vi.mock("@/features/identity", () => ({
 }));
 vi.mock("@/server/limiter", () => ({
   requestSubject: async () => "ip:203.0.113.9",
+  requestIpSubject: async () => "ip:203.0.113.9",
   limit: async (action: string, subject: string) => {
     state.calls.push(`limit:${action}:${subject}`);
     return { ok: !state.limited.has(action), retryAfterMs: 0 };
   },
-  limitCode: async (action: string, subject: string) => {
-    state.calls.push(`limitCode:${action}:${subject}`);
+  limitCode: async (action: string, who: { client: string; address: string }) => {
+    state.calls.push(`limitCode:${action}:${who.client}:${who.address}`);
     return { ok: !state.limited.has(action), retryAfterMs: 0 };
   },
 }));
@@ -123,7 +124,9 @@ describe("createSpectatorLink (C12)", () => {
   it.each([
     ["no viewer", null, "KGB-4821", "not-host"],
     ["a player", { id: "usr_p" }, "KGB-4821", "not-host"],
-    ["an unknown room", { id: "usr_host" }, "ABC-1234", "not-found"],
+    // #1035 C10: an unknown or unparsable code answers as someone else's room
+    ["an unknown room", { id: "usr_host" }, "ABC-1234", "not-host"],
+    ["an unparsable code", { id: "usr_host" }, "nope", "not-host"],
     ["a closed room", { id: "usr_host" }, "ZRT-1093", "closed"],
   ])("%s gets %s and no link", async (_, viewer, code, error) => {
     state.viewer = viewer;
@@ -222,7 +225,7 @@ describe("proveRoomCode (C13)", () => {
       ok: true,
     });
     expect([...state.proofs]).toEqual(["usr_guest1:lob_open"]);
-    expect(state.calls[0]).toBe("limitCode:join-by-code:ip:203.0.113.9");
+    expect(state.calls[0]).toBe("limitCode:join-by-code:ip:203.0.113.9:ip:203.0.113.9");
   });
 
   it.each([

@@ -2,7 +2,7 @@
 
 import { randomInt } from "node:crypto";
 import { raceSettingsSchema, withDefaults, type RoomCode } from "@fifth-copy/protocol";
-import { ensureGuest } from "@/features/identity";
+import { ensureGuest, getViewer, throttleGuestCreate } from "@/features/identity";
 import { Prisma, type LobbyType } from "@/generated/prisma/client";
 import { db } from "@/server/db";
 import { withUniqueRoomCode } from "../code";
@@ -22,13 +22,18 @@ export type CreateLobbyOptions = {
 
 // Makes the caller (a guest created on the spot if needed) host of a new lobby with a fresh room
 // code, then opens its room on the race server with its settings. No room, no lobby: the row is
-// deleted. Settings are validated before any write: invalid input creates neither guest nor row.
+// deleted. Settings are validated before any write: invalid input creates neither guest nor row. A
+// visitor without an identity spends `guest-create` per address first (#1035, as the settings save,
+// #840); a refusal is `rate-limited` and creates nothing.
 export async function createLobby(options: CreateLobbyOptions = {}): Promise<CreateLobbyResult> {
   const partial = raceSettingsSchema.partial().safeParse(options.settings ?? {});
   if (!partial.success) return { ok: false, error: "invalid-settings" };
   const settings = withDefaults(partial.data);
   const type: LobbyType = settings.lobbyType === "public" ? "PUBLIC" : "PRIVATE";
 
+  if (!(await getViewer()) && !(await throttleGuestCreate()).ok) {
+    return { ok: false, error: "rate-limited" };
+  }
   const host = await ensureGuest();
   const lobby = await withUniqueRoomCode(secureRng, (code) => insertLobby(code, host.id, type));
 

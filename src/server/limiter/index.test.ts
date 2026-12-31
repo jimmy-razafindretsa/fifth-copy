@@ -180,6 +180,8 @@ describe("createWebLimit (C3, real Redis)", () => {
       "invite-redeem",
       "join-by-code",
       "lobby-codes",
+      "lobby-codes-all",
+      "lobby-codes-ip",
       "mint-race-token",
       "mint-race-token-new-guest",
       "password-reset-issue",
@@ -205,6 +207,10 @@ describe("createWebLimit (C3, real Redis)", () => {
     expect(LIMITS["mint-race-token"]).toEqual({ max: 10, windowMs: 60_000 });
     expect(LIMITS["mint-race-token-new-guest"]).toEqual({ max: 120, windowMs: 60_000 });
     expect(LIMITS["lobby-codes"]).toEqual({ max: 20, windowMs: 60_000 });
+    // #1035 C1: per address and app-wide, above a class behind one address
+    expect(LIMITS["lobby-codes-ip"]).toEqual({ max: 60, windowMs: 60_000 });
+    expect(LIMITS["lobby-codes-all"]).toEqual({ max: 3000, windowMs: 60_000 });
+    expect(LIMITS["lobby-codes-ip"].max).toBeGreaterThan(LIMITS["lobby-codes"].max);
     expect(LIMITS["clerk-outfit"]).toEqual({ max: 30, windowMs: 60_000 });
     expect(LIMITS["set-lobby-type"]).toEqual({ max: 30, windowMs: 60_000 });
     expect(LIMITS["quick-race"]).toEqual({ max: 20, windowMs: 60_000 });
@@ -317,10 +323,10 @@ describe("requestSubject", () => {
     expect(await (await load())()).toBe("ip:unknown");
   });
 
-  it("takes the hop TRUSTED_PROXY_HOPS from the end, IP literals only (v6 lower-cased)", async () => {
+  it("takes the hop TRUSTED_PROXY_HOPS from the end, IP literals only (v6 on its /64, #1035)", async () => {
     expect(TRUSTED_PROXY_HOPS).toBe(1);
     state.headers = new Headers({ "x-forwarded-for": "203.0.113.1, 2001:DB8::7 " });
-    expect(await (await load())()).toBe("ip:2001:db8::7");
+    expect(await (await load())()).toBe("ip:2001:db8:0:0::/64");
   });
 
   it.each([
@@ -355,14 +361,18 @@ describe("subjectKey", () => {
   });
 });
 
-describe("createWebLimit.code: room-code attempts (#699, real Redis)", () => {
+describe("createWebLimit.code: room-code attempts (#699, #1035, real Redis)", () => {
   const limits: { close(): void }[] = [];
   afterEach(() => limits.splice(0).forEach((l) => l.close()));
+  // The app-wide budget is one key for the whole Redis db: each case counts under its own
+  // app subject, so parallel files and cases never spend each other's.
   const make = (opts: Parameters<typeof createWebLimit>[0]) => {
-    const l = createWebLimit(opts);
+    const l = createWebLimit({ appSubject: subject(`app-${randomUUID()}`), ...opts });
     limits.push(l);
     return l;
   };
+  /** One client and its own address (`requestSubject()`, `requestIpSubject()`). */
+  const who = (s: string, address = `${s}:ip`) => ({ client: s, address });
   const codeBudget = (s: string) => redis.zcard(`${WEB_LIMITER_PREFIX}:rl:lobby-codes:${s}`);
   const otherCode = (i: number) => `ZQX-${String(i).padStart(4, "0")}`;
 
@@ -370,14 +380,14 @@ describe("createWebLimit.code: room-code attempts (#699, real Redis)", () => {
     const limit = make({ url: redisUrl, nodeEnv: "test" });
     const s = subject("class");
     for (let i = 0; i < 120; i++) {
-      expect((await limit.code("join-by-code", s, "KGB-4821")).ok).toBe(true);
+      expect((await limit.code("join-by-code", who(s), "KGB-4821")).ok).toBe(true);
     }
-    const refused = await limit.code("join-by-code", s, "KGB-4821");
+    const refused = await limit.code("join-by-code", who(s), "KGB-4821");
     expect(refused.ok).toBe(false);
     expect(refused.retryAfterMs).toBeGreaterThan(0);
     expect(await codeBudget(s)).toBe(1);
     // The other action keeps its own pair bucket and finds the code already admitted.
-    expect((await limit.code("mint-race-token-new-guest", s, "KGB-4821")).ok).toBe(true);
+    expect((await limit.code("mint-race-token-new-guest", who(s), "KGB-4821")).ok).toBe(true);
     expect(await codeBudget(s)).toBe(1);
     for (const key of await redis.keys(`${WEB_LIMITER_PREFIX}:rl:*:${s}*`)) {
       const ttl = await redis.pttl(key);
@@ -390,24 +400,26 @@ describe("createWebLimit.code: room-code attempts (#699, real Redis)", () => {
     const limit = make({ url: redisUrl, nodeEnv: "test" });
     const s = subject("cycle");
     for (let i = 0; i < 20; i++) {
-      expect((await limit.code("join-by-code", s, otherCode(i))).ok).toBe(true);
+      expect((await limit.code("join-by-code", who(s), otherCode(i))).ok).toBe(true);
     }
-    expect((await limit.code("join-by-code", s, otherCode(20))).ok).toBe(false);
+    expect((await limit.code("join-by-code", who(s), otherCode(20))).ok).toBe(false);
     // A refused code stays refused on retry, by either action.
-    expect((await limit.code("join-by-code", s, otherCode(20))).ok).toBe(false);
-    expect((await limit.code("mint-race-token-new-guest", s, otherCode(20))).ok).toBe(false);
-    expect((await limit.code("mint-race-token-new-guest", s, otherCode(21))).ok).toBe(false);
+    expect((await limit.code("join-by-code", who(s), otherCode(20))).ok).toBe(false);
+    expect((await limit.code("mint-race-token-new-guest", who(s), otherCode(20))).ok).toBe(false);
+    expect((await limit.code("mint-race-token-new-guest", who(s), otherCode(21))).ok).toBe(false);
     // A code admitted earlier in the window still passes.
-    expect((await limit.code("join-by-code", s, otherCode(3))).ok).toBe(true);
+    expect((await limit.code("join-by-code", who(s), otherCode(3))).ok).toBe(true);
     // Another subject is unaffected.
-    expect((await limit.code("join-by-code", subject("cycle-2"), otherCode(20))).ok).toBe(true);
+    expect((await limit.code("join-by-code", who(subject("cycle-2")), otherCode(20))).ok).toBe(
+      true,
+    );
   });
 
   it("100 concurrent first calls of one (subject, code) all pass and charge the budget once (#701 C1)", async () => {
     const limit = make({ url: redisUrl, nodeEnv: "test" });
     const s = subject("burst");
     const verdicts = await Promise.all(
-      Array.from({ length: 100 }, () => limit.code("join-by-code", s, "KGB-4821")),
+      Array.from({ length: 100 }, () => limit.code("join-by-code", who(s), "KGB-4821")),
     );
     expect(verdicts.filter((v) => v.ok)).toHaveLength(100);
     expect(await codeBudget(s)).toBe(1);
@@ -417,30 +429,31 @@ describe("createWebLimit.code: room-code attempts (#699, real Redis)", () => {
     const limit = make({ url: redisUrl, nodeEnv: "test" });
     const s = subject("burst-cycle");
     const codes = Array.from({ length: 25 }, (_, i) => otherCode(i));
-    const verdicts = await Promise.all(codes.map((c) => limit.code("join-by-code", s, c)));
+    const verdicts = await Promise.all(codes.map((c) => limit.code("join-by-code", who(s), c)));
     expect(verdicts.filter((v) => v.ok)).toHaveLength(20);
     expect(await codeBudget(s)).toBe(20);
     const refused = codes.filter((_, i) => !verdicts[i]!.ok);
     const admitted = codes.filter((_, i) => verdicts[i]!.ok);
-    for (const c of refused) expect((await limit.code("join-by-code", s, c)).ok).toBe(false);
-    for (const c of admitted) expect((await limit.code("join-by-code", s, c)).ok).toBe(true);
+    for (const c of refused) expect((await limit.code("join-by-code", who(s), c)).ok).toBe(false);
+    for (const c of admitted) expect((await limit.code("join-by-code", who(s), c)).ok).toBe(true);
     expect(await codeBudget(s)).toBe(20);
   });
 
   it("an unparsable code (null) counts against the code budget on every call", async () => {
     const limit = make({ url: redisUrl, nodeEnv: "test" });
     const s = subject("garbage");
-    for (let i = 0; i < 20; i++) expect((await limit.code("join-by-code", s, null)).ok).toBe(true);
-    expect((await limit.code("join-by-code", s, null)).ok).toBe(false);
-    expect((await limit.code("join-by-code", s, otherCode(1))).ok).toBe(false);
+    for (let i = 0; i < 20; i++)
+      expect((await limit.code("join-by-code", who(s), null)).ok).toBe(true);
+    expect((await limit.code("join-by-code", who(s), null)).ok).toBe(false);
+    expect((await limit.code("join-by-code", who(s), otherCode(1))).ok).toBe(false);
   });
 
   it("fails open on a closed port with one warning", async () => {
     const warn = vi.fn();
     const limit = make({ url: `redis://127.0.0.1:${await closedPort()}/0`, nodeEnv: "test", warn });
     for (let i = 0; i < 3; i++) {
-      expect((await limit.code("join-by-code", subject("down"), otherCode(i))).ok).toBe(true);
-      expect((await limit.code("join-by-code", subject("down"), null)).ok).toBe(true);
+      expect((await limit.code("join-by-code", who(subject("down")), otherCode(i))).ok).toBe(true);
+      expect((await limit.code("join-by-code", who(subject("down")), null)).ok).toBe(true);
     }
     expect(warn).toHaveBeenCalledTimes(1);
   });
@@ -448,7 +461,165 @@ describe("createWebLimit.code: room-code attempts (#699, real Redis)", () => {
   it("without a URL every call is allowed", async () => {
     const limit = make({ url: undefined, nodeEnv: "test" });
     for (let i = 0; i < 30; i++) {
-      expect((await limit.code("join-by-code", subject("off"), otherCode(i))).ok).toBe(true);
+      expect((await limit.code("join-by-code", who(subject("off")), otherCode(i))).ok).toBe(true);
     }
+  });
+
+  it("#1035 C8: a class of 100 behind one address opening and reloading one room's page is never refused", async () => {
+    const limit = make({ url: redisUrl, nodeEnv: "test" });
+    const address = subject("c8-ip");
+    // Half the class holds guest cookies (their own client subject), half not (the address).
+    const clients = Array.from({ length: 100 }, (_, i) =>
+      who(i % 2 ? subject(`c8-${i}`) : address, address),
+    );
+    for (let reload = 0; reload < 5; reload++) {
+      const verdicts = await Promise.all(clients.map((c) => limit.admit(c, "KGB-4821")));
+      expect(verdicts.every((v) => v.ok)).toBe(true);
+    }
+    // The page admission spends the distinct-code budgets only, once for that address and code.
+    expect(await ipBudget(address)).toBe(1);
+    expect(await codeBudget(address)).toBe(1);
+    expect(await redis.exists(`${WEB_LIMITER_PREFIX}:rl:join-by-code:${address}:KGB-4821`)).toBe(0);
+  });
+
+  it("#1035 C7: the page admission refuses once the address budget is spent, and a known code still passes", async () => {
+    const limit = make({ url: redisUrl, nodeEnv: "test" });
+    const address = subject("c7-ip");
+    const max = LIMITS["lobby-codes-ip"].max;
+    for (let i = 0; i < max; i++) {
+      expect((await limit.admit(who(subject(`c7-${i}`), address), otherCode(i))).ok).toBe(true);
+    }
+    expect((await limit.admit(who(subject("c7-x"), address), otherCode(max))).ok).toBe(false);
+    expect((await limit.admit(who(subject("c7-y"), address), otherCode(1))).ok).toBe(true);
+    const off = make({ url: undefined, nodeEnv: "test" });
+    expect((await off.admit(who(subject("c7-off")), otherCode(1))).ok).toBe(true);
+  });
+
+  const ipBudget = (a: string) => redis.zcard(`${WEB_LIMITER_PREFIX}:rl:lobby-codes-ip:${a}`);
+  const appBudget = (app: string) => redis.zcard(`${WEB_LIMITER_PREFIX}:rl:lobby-codes-all:${app}`);
+
+  it("#1035 C2: one code spends the client, address and app-wide budgets once each, by any client and action", async () => {
+    const app = subject("app-c2");
+    const limit = make({ url: redisUrl, nodeEnv: "test", appSubject: app });
+    const address = subject("c2-ip");
+    for (let c = 0; c < 30; c++) {
+      const client = who(subject(`c2-${c}`), address);
+      expect((await limit.code("join-by-code", client, "KGB-4821")).ok).toBe(true);
+      expect((await limit.code("mint-race-token-new-guest", client, "KGB-4821")).ok).toBe(true);
+      expect(await codeBudget(client.client)).toBe(1);
+    }
+    expect(await ipBudget(address)).toBe(1);
+    expect(await appBudget(app)).toBe(1);
+    expect((await limit.code("join-by-code", who(subject("c2-x")), "KGB-4821")).ok).toBe(true);
+    expect(await appBudget(app)).toBe(1);
+    expect((await limit.code("join-by-code", who(subject("c2-x")), otherCode(1))).ok).toBe(true);
+    expect(await appBudget(app)).toBe(2);
+    for (const key of await redis.keys(`${WEB_LIMITER_PREFIX}:rl:lobby-codes-*:test:${run}:*`)) {
+      const ttl = await redis.pttl(key);
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(60_000);
+    }
+  });
+
+  it("#1035 C2, C3: many clients from one address are capped by the address budget; another address passes", async () => {
+    const limit = make({ url: redisUrl, nodeEnv: "test" });
+    const address = subject("c3-ip");
+    const max = LIMITS["lobby-codes-ip"].max;
+    const perClient = LIMITS["lobby-codes"].max;
+    // Each fresh client stays under its own budget; together they reach the address budget.
+    let tried = 0;
+    for (let c = 0; tried < max; c++) {
+      for (let i = 0; i < perClient && tried < max; i++, tried++) {
+        const verdict = await limit.code(
+          "join-by-code",
+          who(subject(`c3-${c}`), address),
+          otherCode(tried),
+        );
+        expect(verdict.ok).toBe(true);
+      }
+    }
+    expect(await ipBudget(address)).toBe(max);
+    const fresh = who(subject("c3-fresh"), address);
+    const refused = await limit.code("join-by-code", fresh, otherCode(max));
+    expect(refused.ok).toBe(false);
+    expect(refused.retryAfterMs).toBeGreaterThan(0);
+    expect(refused.retryAfterMs).toBeLessThanOrEqual(60_000);
+    // Refused by either action, on retry, and for an unparsable code.
+    expect((await limit.code("mint-race-token-new-guest", fresh, otherCode(max + 1))).ok).toBe(
+      false,
+    );
+    expect((await limit.code("join-by-code", fresh, otherCode(max))).ok).toBe(false);
+    expect((await limit.code("join-by-code", fresh, null)).ok).toBe(false);
+    // A code that address already counted still passes, for a new client too.
+    expect(
+      (await limit.code("join-by-code", who(subject("c3-late"), address), otherCode(3))).ok,
+    ).toBe(true);
+    // Another address is not throttled.
+    expect((await limit.code("join-by-code", who(subject("c3-other")), otherCode(max))).ok).toBe(
+      true,
+    );
+  });
+
+  it("#1035 C2: concurrent distinct codes from one address admit exactly the address budget", async () => {
+    const limit = make({ url: redisUrl, nodeEnv: "test" });
+    const address = subject("c2-burst-ip");
+    const max = LIMITS["lobby-codes-ip"].max;
+    const verdicts = await Promise.all(
+      Array.from({ length: max + 15 }, (_, i) =>
+        limit.code("join-by-code", who(subject(`c2-burst-${i}`), address), otherCode(i)),
+      ),
+    );
+    expect(verdicts.filter((v) => v.ok)).toHaveLength(max);
+    expect(await ipBudget(address)).toBe(max);
+  });
+
+  it(
+    "#1035 C4: the app-wide budget caps distinct codes per minute across addresses",
+    { timeout: 30_000 },
+    async () => {
+      const app = subject("app-c4");
+      const limit = make({ url: redisUrl, nodeEnv: "test", appSubject: app, timeoutMs: 10_000 });
+      const max = LIMITS["lobby-codes-all"].max;
+      const perAddress = LIMITS["lobby-codes"].max; // one client per address, under both budgets
+      const attempt = (i: number) =>
+        limit.code("join-by-code", who(subject(`c4-${Math.floor(i / perAddress)}`)), otherCode(i));
+      for (let start = 0; start < max; start += 250) {
+        const batch = Array.from({ length: Math.min(250, max - start) }, (_, k) =>
+          attempt(start + k),
+        );
+        expect((await Promise.all(batch)).every((v) => v.ok)).toBe(true);
+      }
+      expect(await appBudget(app)).toBe(max);
+      // A fresh client on a fresh address, with a new code, is refused by the app-wide budget alone.
+      const refused = await limit.code("join-by-code", who(subject("c4-fresh")), "ZQX-9999");
+      expect(refused.ok).toBe(false);
+      expect(refused.retryAfterMs).toBeGreaterThan(0);
+      // A code already counted app-wide still passes for a new client.
+      expect((await limit.code("join-by-code", who(subject("c4-late")), otherCode(7))).ok).toBe(
+        true,
+      );
+    },
+  );
+
+  it("#1035 C5: Redis down or slow, every budget fails open with one warning", async () => {
+    const warn = vi.fn();
+    const down = make({ url: `redis://127.0.0.1:${await closedPort()}/0`, nodeEnv: "test", warn });
+    const held = await heldRedis();
+    limits.push(held);
+    const slowWarn = vi.fn();
+    const slow = make({ url: held.url, nodeEnv: "test", warn: slowWarn, timeoutMs: 20 });
+    for (let i = 0; i < 3; i++) {
+      const client = who(subject(`c5-${i}`), subject("c5-ip"));
+      expect((await down.code("join-by-code", client, otherCode(i))).ok).toBe(true);
+      expect((await down.code("join-by-code", client, null)).ok).toBe(true);
+    }
+    for (let i = 0; i < 3; i++) {
+      expect((await slow.code("join-by-code", who(subject("c5-slow")), otherCode(i))).ok).toBe(
+        true,
+      );
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(slowWarn).toHaveBeenCalledTimes(1);
+    held.release();
   });
 });

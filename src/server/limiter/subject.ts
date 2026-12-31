@@ -18,10 +18,42 @@ export const UNKNOWN_IP_SUBJECT = "ip:unknown";
 /** Whether `subject` (from `requestSubject()`) is a guest from a valid guest cookie. */
 export const isGuestSubject = (subject: string): boolean => subject.startsWith("guest:");
 
-/** `value` as an IP literal (v4 or v6, lower case), else null. */
+/** The eight 16-bit groups of a valid IPv6 literal (an embedded dotted tail and a zone allowed). */
+function ipv6Groups(ip: string): number[] {
+  let text = ip.replace(/%.*$/, "");
+  const dotted = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(2).map(Number) as [number, number, number, number];
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head = "", tail] = text.split("::");
+  const part = (s: string) => (s ? s.split(":") : []);
+  const left = part(head);
+  const right = tail === undefined ? [] : part(tail);
+  const zeros = tail === undefined ? [] : Array<string>(8 - left.length - right.length).fill("0");
+  return [...left, ...zeros, ...right].map((g) => parseInt(g, 16));
+}
+
+/**
+ * `value` as an address subject key (#1035): an IPv4 literal as is; an IPv6 literal on its /64
+ * prefix (`2001:db8:1:2::/64`: one subscriber line or LAN usually holds a whole /64, so its
+ * addresses are one client address), except an IPv4-mapped one (`::ffff:a.b.c.d`), which is its
+ * IPv4. Anything else is null.
+ */
 function ipLiteral(value: string | null | undefined): string | null {
   const ip = value?.trim().toLowerCase();
-  return ip && isIP(ip) ? ip : null;
+  if (!ip) return null;
+  const family = isIP(ip);
+  if (family === 4) return ip;
+  if (family !== 6) return null;
+  const g = ipv6Groups(ip);
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
+    return [g[6]! >> 8, g[6]! & 0xff, g[7]! >> 8, g[7]! & 0xff].join(".");
+  }
+  return `${g
+    .slice(0, 4)
+    .map((x) => x.toString(16))
+    .join(":")}::/64`;
 }
 
 /**
@@ -41,6 +73,7 @@ export async function requestSubject(): Promise<string> {
 /**
  * The client IP subject of `requestSubject()` (`ip:<address>` or `ip:unknown`), whatever cookies the
  * request carries: for budgets a fresh guest cookie must not reset (#87: sign-in per client, sign-up).
+ * An IPv6 address counts on its /64 (`ip:2001:db8:1:2::/64`), an IPv4-mapped one as its IPv4 (#1035).
  */
 export async function requestIpSubject(): Promise<string> {
   const h = await headers();

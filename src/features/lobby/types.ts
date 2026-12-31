@@ -2,7 +2,7 @@ import type { RoomCode } from "@fifth-copy/protocol";
 
 export type CreateLobbyResult =
   | { ok: true; code: RoomCode }
-  | { ok: false; error: "race-server-unavailable" | "invalid-settings" };
+  | { ok: false; error: "race-server-unavailable" | "invalid-settings" | "rate-limited" };
 
 /**
  * quickRace's answer (#128): the room to go to, `joined` when it is an open room the query returned,

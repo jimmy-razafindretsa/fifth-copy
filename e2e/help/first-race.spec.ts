@@ -105,6 +105,8 @@ test.describe("first-race help page (#1036)", () => {
         await page.setViewportSize(PROJECTED);
         await page.goto("/help/first-race");
         expect(await overflow(page)).toBeLessThanOrEqual(0);
+        // the projected layout is its own layout (from 1440px): axe checks it too
+        await expectNoA11yViolations(page);
         const fit = await page.evaluate(() => ({
           scrollY: window.scrollY,
           bottoms: [...document.querySelectorAll("main section[id]")].map(

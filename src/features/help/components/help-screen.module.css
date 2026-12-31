@@ -287,9 +287,10 @@
   display: flex;
   flex-direction: column;
   gap: 56px;
-  width: min(72ch, 100%);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(72ch + 2 * var(--gutter));
   padding: 56px var(--gutter) 96px;
-  box-sizing: content-box;
 }
 
 .group {
@@ -378,7 +379,7 @@
   font-size: 18px;
   font-weight: 500;
   line-height: 1.4;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 .answer {

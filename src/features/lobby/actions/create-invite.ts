@@ -28,8 +28,8 @@ export async function createInvite(input: { code: string }): Promise<CreateInvit
     }
     const code = parseRoomCode(parsed.data.code);
     const lobby = code ? await findLobbyByCode(code) : null;
-    if (!lobby) return { ok: false, error: "not-found" };
-    if (viewer.id !== lobby.hostUserId) return { ok: false, error: "not-host" };
+    // An unknown code and someone else's lobby get the same answer (#1035, as `setLobbyType`).
+    if (!lobby || viewer.id !== lobby.hostUserId) return { ok: false, error: "not-host" };
     if (lobby.status !== "WAITING") return { ok: false, error: "closed" };
     // A collision of 256-bit tokens does not happen; NX makes one harmless, and one redraw ends it.
     for (let attempt = 0; attempt < 2; attempt++) {

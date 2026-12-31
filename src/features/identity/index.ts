@@ -2,6 +2,8 @@
 // components may only `import type { Viewer }` from here.
 export { getViewer, requireViewer, UnauthenticatedError, type Viewer } from "@/server/auth";
 export { ensureGuest } from "./actions/ensure-guest";
+// A guest created by another feature's action spends the same per-address budget (#840, #1035).
+export { throttleGuestCreate } from "./auth/throttle";
 export { uploadAvatar, type UploadAvatarResult } from "./actions/upload-avatar";
 export { importOauthAvatar, type ImportOauthAvatarResult } from "./avatars/import-oauth-avatar";
 export { readAvatarFile, type SharesLobby } from "./queries/avatar-file";

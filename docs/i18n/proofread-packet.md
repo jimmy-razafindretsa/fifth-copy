@@ -42,7 +42,7 @@ The four checks are:
 | catalog: results | src/i18n/{en,fr}.ts | 362 | 341 | ok | ok | ok | ok |
 | catalog: settings | src/i18n/{en,fr}.ts | 484 | 451 | fixed | ok | ok | ok |
 | catalog: auth | src/i18n/{en,fr}.ts | 829 | 752 | question | question | ok | ok |
-| catalog: profile | src/i18n/{en,fr}.ts | 1043 | 964 | fixed | ok | ok | ok |
+| catalog: profile | src/i18n/{en,fr}.ts | 1043 | 964 | ok | ok | ok | question |
 | catalog: home | src/i18n/{en,fr}.ts | 130 | 124 | question | ok | ok | ok |
 | catalog: locker | src/i18n/{en,fr}.ts | 129 | 128 | question | ok | ok | ok |
 | content: help/faq | src/features/help/content/faq.{fr,en}.ts | 518 | 472 | ok | ok | ok | ok |
@@ -68,7 +68,6 @@ The reason starts with its kind of error: spelling, grammar, agreement, term, vo
 | `race.didYouKnow.2` | fr | `Pose tes doigts sur la rangée de repos : A S D F et J K L M.` | `Pose tes doigts sur la rangée de repos : A S D F et J K L ;.` | term: M is the home row of the France AZERTY keyboard. On Québec keyboards (Canadian Multilingual Standard, Canadian French), and in the EN line, the key is ;. |
 | `race.presence.backToLobby` | fr | `RETOUR AU VESTIAIRE` | `RETOUR À LA SALLE D'ATTENTE` | meaning: the link opens the waiting room (`/lobby/<code>`, EN "BACK TO THE LOBBY"). "Vestiaire" is the clerk's locker. |
 | `settings.layoutPrompt.body` | fr | `Choisis celui sur lequel tu tapes, pour que ta carte de chaleur marque les bonnes touches. Tu pourras le changer dans les Réglages.` | `Choisis celui sur lequel tu tapes, pour que ta carte des fautes marque les bonnes touches. Tu pourras le changer dans les Réglages.` | term: the results page labels the heatmap CARTE DES FAUTES (`results.personal.heatmap.title`). "Carte de chaleur" names nothing on screen. |
-| `profile.service.kicker` | fr | `RAPPORT GÉNÉRAL · TOUT` | `RAPPORT GÉNÉRAL · DEPUIS LE DÉBUT` | grammar: "TOUT" alone does not say "ALL TIME". It reads as an unfinished phrase. |
 
 There are no English fixes: the English pass found no clear error, only the questions below.
 
@@ -220,3 +219,10 @@ There are no English fixes: the English pass found no clear error, only the ques
 - EN: "Type in a steady rhythm. Bursts followed by stops are slower than they feel."
 - FR: "Tape à un rythme régulier. Les rafales suivies d'arrêts sont plus lentes qu'elles en ont l'air."
 - Choice: Keep it, or use the written form "qu'elles n'en ont l'air", or "qu'on le croit"?
+
+### Q-22 · "TOUT" for "ALL TIME"
+- Reviewer: French
+- Where: `profile.service.kicker`
+- EN: "GENERAL REPORT · ALL TIME"
+- FR: "RAPPORT GÉNÉRAL · TOUT"
+- Choice: Bible 14.3 writes this kicker as "RAPPORT GÉNÉRAL · TOUT", the period label of the Personnel file. Keep "TOUT", which reads as a filter label, or ask for "DEPUIS LE DÉBUT" or "DE TOUS LES TEMPS"? A change also changes the bible text.

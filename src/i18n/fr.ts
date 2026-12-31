@@ -1439,7 +1439,7 @@ export const fr = {
       settings: "02 · RÉGLAGES DU DOSSIER",
     },
     service: {
-      kicker: "RAPPORT GÉNÉRAL · DEPUIS LE DÉBUT",
+      kicker: "RAPPORT GÉNÉRAL · TOUT",
       title: "État de service",
       intro:
         "Les chiffres officiels. Vitesse en mots par minute (MPM), précision en pourcentage de frappes justes.",

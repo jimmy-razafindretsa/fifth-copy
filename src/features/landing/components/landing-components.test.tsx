@@ -114,8 +114,8 @@ describe("FooterView (#875)", () => {
       expect(html).toContain(f.about);
       expect(html).toContain(`${f.builtBy}<br/>${f.builtByName}`);
       expect(html).toContain(f.copyright);
-      // three columns: PLAY (three race entries and the locker, #943), LEARN (the guide, the teachers'
-      // page, #395, and the Personnel file, #932) and AEGIS CORP. (privacy, #76)
+      // three columns: PLAY (three race entries and the locker, #943), LEARN (the guide, help, #1034, the
+      // teachers' page, #395, and the Personnel file, #932) and AEGIS CORP. (privacy, #76)
       const navs = [...html.matchAll(/<nav[^>]*aria-label="([^"]+)"[^>]*>(.*?)<\/nav>/g)];
       expect(navs.map((n) => n[1])).toEqual([f.play, f.learn, f.aegis]);
       expect([...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((h) => h[1])).toEqual([
@@ -126,7 +126,8 @@ describe("FooterView (#875)", () => {
       expect(navs[0]![2]!.match(/<a /g)).toHaveLength(4);
       expect(navs[0]![2]).toContain(`href="/locker"`);
       expect(navs[1]![2]).toContain(`href="/guide"`);
-      expect(navs[1]![2]!.match(/<a /g)).toHaveLength(3);
+      expect(navs[1]![2]!.match(/<a /g)).toHaveLength(4);
+      expect(navs[1]![2]).toMatch(new RegExp(`href="/help"[^>]*>${f.links.help}<`));
       expect(navs[1]![2]).toMatch(new RegExp(`href="/help/teachers"[^>]*>${f.links.teachers}<`));
       expect(navs[1]![2]).toContain(`href="/profile"`);
       expect(navs[2]![2]!.match(/<a /g)).toHaveLength(1);

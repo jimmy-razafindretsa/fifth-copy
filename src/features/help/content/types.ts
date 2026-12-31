@@ -1,7 +1,8 @@
 /**
  * Help documents (#395, ADR 0010): long-form text in a typed bilingual module, as `/privacy` and `/guide`
  * do. One `HelpDoc` per language per page; the renderer (`components/help-screen.tsx`) and the content test
- * helpers take any `HelpDoc`, so a new help page is one file per language plus one route (#1034, #1036).
+ * helpers take any `HelpDoc`, so a new help page is one file per language plus one route (the FAQ, #1034;
+ * #1036). The FAQ renders each section as a question docket (`components/help-faq.tsx`).
  *
  * A text is a plain string with two kinds of token, resolved at render (`resolve.ts`):
  * - `{label:<catalog path>}`: a UI label the text quotes (`{label:lobby.start.button}` = `START`), read from
@@ -12,7 +13,7 @@
 export type HelpText = string;
 
 /** The section-level links a help page may offer (`components/help-screen.tsx` maps them to hrefs). */
-export type HelpLinkKey = "welcome" | "reset";
+export type HelpLinkKey = "welcome" | "reset" | "recover" | "signUp" | "privacy";
 
 export type HelpSection = {
   /** Stable kebab-case anchor, identical in every language (`/help/teachers#bots`). */
@@ -23,8 +24,8 @@ export type HelpSection = {
   /** Numbered steps, drawn as 7.4 docket rows (`STEP 01 | text`). */
   readonly steps?: readonly HelpText[];
   readonly list?: readonly HelpText[];
-  /** One 7.1 secondary link under the section's text. */
-  readonly link?: HelpLinkKey;
+  /** 7.1 secondary links under the section's text (one row, wrapping on phones). */
+  readonly links?: readonly HelpLinkKey[];
 };
 
 export type HelpDoc = readonly HelpSection[];

@@ -222,6 +222,9 @@
 
 .linkRow {
   margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 /* bible 7.1 secondary, as a link (the not-found pattern) */
@@ -265,6 +268,137 @@
   white-space: nowrap;
 }
 
+/* the way back to the help front page (#1034 C7): the link role, a 44px target */
+.back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  @apply type-label;
+  font-size: 12px;
+  line-height: normal;
+  letter-spacing: 0.18em;
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+/* `/help` (#1034): one reference-text column, the index docket then the question dockets */
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+  width: min(72ch, 100%);
+  padding: 56px var(--gutter) 96px;
+  box-sizing: content-box;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* the index: a 7.4 docket of roll rows `120px | 1fr`, one per shipped help file */
+.files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--color-surface);
+  border: 2px solid var(--color-fg);
+}
+
+.fileRow {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--color-fg) 30%, transparent);
+}
+
+.fileRow:last-child {
+  border-bottom: 0;
+}
+
+.fileName {
+  @apply type-label;
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: 0.2em;
+  color: var(--color-fg-muted);
+  padding-top: 4px;
+}
+
+.fileBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  @apply type-body;
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.fileLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  @apply type-label;
+  font-size: 12px;
+  line-height: normal;
+  letter-spacing: 0.16em;
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+/* a question docket: 7.4 on paper, the question in the header row beside its ink tag */
+.question {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+  border: 2px solid var(--color-fg);
+  scroll-margin-top: 16px;
+}
+
+.questionHead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 18px;
+  background: var(--color-surface);
+  border-bottom: 2px solid var(--color-fg);
+}
+
+.questionHead .tag {
+  flex: none;
+}
+
+.questionTitle {
+  margin: 0;
+  @apply type-typing;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px 18px;
+}
+
+.answerText {
+  margin: 0;
+  @apply type-body;
+  font-size: 17px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.answerList {
+  font-size: 17px;
+}
 /* numbered steps: 7.4 docket rows `120px | 1fr`, dashed separators, the step number as the row label */
 .steps {
   list-style: none;
@@ -303,9 +437,15 @@
 }
 
 @media (max-width: 480px) {
-  .step {
+  .step,
+  .fileRow {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
+  }
+
+  .questionHead {
+    flex-direction: column;
+    gap: 6px;
   }
 
   .label {
@@ -351,7 +491,8 @@
     break-after: avoid;
   }
 
-  .step {
+  .step,
+  .question {
     break-inside: avoid;
   }
 }

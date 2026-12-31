@@ -75,6 +75,9 @@ export {
   RESET_CODE_LENGTH,
   RESET_CODE_TTL_MS,
 } from "./password-reset/code";
+// The numbers the help FAQ quotes (#1034): the recovery code's length and the OAuth age line's age.
+export { RECOVERY_CODE_WORDS } from "./recovery/generate";
+export { OAUTH_MIN_AGE } from "./auth/age";
 // The host control (#790): whether the viewer may issue codes in a lobby (the docket's render gate).
 export { canIssueResetIn } from "./queries/reset-eligibility";
 // The merge stamp (#57): merge callers leave the flash with `flashMerge(counts)`; the root layout mounts

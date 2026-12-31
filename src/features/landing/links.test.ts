@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { HELP_LINKS, shippedHelpFiles } from "@/features/help";
 import { AUTH_LINKS } from "@/features/identity";
+import { en } from "@/i18n/en";
+import { fr } from "@/i18n/fr";
 import { REPORT_LINKS } from "@/features/results";
 import { LINKS, SOCIAL_LINKS } from "./links";
 
@@ -158,5 +161,42 @@ describe("the teachers link (#395 C8)", () => {
   it("LINKS.teachers is /help/teachers, served, so For teachers is back in the footer", () => {
     expect(LINKS.teachers).toBe("/help/teachers");
     expect(served(LINKS.teachers!)).toBe(true);
+  });
+});
+
+describe("the help links (#1034 C2, C7)", () => {
+  it("LINKS.help is /help, served; the first-race file stays held back until its page ships", () => {
+    expect(LINKS.help).toBe("/help");
+    expect(served(LINKS.help)).toBe(true);
+    expect(served("/help/first-race")).toBe(false);
+    expect(LINKS.firstRace).toBeUndefined();
+  });
+
+  it("the /help index lists only served help files", () => {
+    const files = shippedHelpFiles();
+    expect(files.map((f) => f.href)).toContain("/help/teachers");
+    for (const { key, href } of files) expect(served(href), `${key}: ${href}`).toBe(true);
+  });
+
+  it("every section link a help page offers is served", () => {
+    for (const [key, href] of Object.entries(HELP_LINKS)) {
+      expect(served(href), `${key}: ${href}`).toBe(true);
+    }
+  });
+
+  it("C7 the footer's LEARN column offers Help / Aide to /help", () => {
+    expect(en.landing.footer.links.help).toMatch(/^help$/i);
+    expect(fr.landing.footer.links.help).toMatch(/^aide$/i);
+    const footer = readFileSync(path.resolve(__dirname, "components/landing-footer.tsx"), "utf8");
+    expect(footer).toMatch(/\[f\.links\.help, links\.help\]/);
+  });
+
+  it("C7 /help/teachers links back to /help", () => {
+    const screen = readFileSync(
+      path.resolve(__dirname, "../help/components/help-screen.tsx"),
+      "utf8",
+    );
+    expect(screen).toMatch(/back=\{\{ href: LINKS\.help, label: h\.back \}\}/);
+    expect(en.help.back).toMatch(/HELP FILES/);
   });
 });

@@ -33,8 +33,9 @@ function sources(dir: string): string[] {
   });
 }
 
+// Any reference to the query module counts: a static import, a re-export or a dynamic import.
 const importsLookup = (text: string) =>
-  /import\s[^;]*\bfindLobbyByCode\b[^;]*from\s+["'][^"']*get-lobby-by-code["']/.test(text);
+  /(?:from\s+|import\s*\(\s*)["'][^"']*get-lobby-by-code["']/.test(text);
 
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 

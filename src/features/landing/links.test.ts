@@ -153,3 +153,10 @@ describe("the locker link (#943 C23)", () => {
     expect(served(LINKS.locker!)).toBe(true);
   });
 });
+
+describe("the teachers link (#395 C8)", () => {
+  it("LINKS.teachers is /help/teachers, served, so For teachers is back in the footer", () => {
+    expect(LINKS.teachers).toBe("/help/teachers");
+    expect(served(LINKS.teachers!)).toBe(true);
+  });
+});

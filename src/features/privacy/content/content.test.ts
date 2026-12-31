@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { GUEST_CONFIRMATION } from "@/features/identity";
 import { privacyContentFor } from "./index";
-import { allText, LEGALESE, sentences, words } from "./plain-language";
+import { allText, LEGALESE, sentences, words } from "@/lib/plain-language";
 import { privacyEn } from "./privacy.en";
 import { privacyFr } from "./privacy.fr";
 import { termsEn } from "./terms.en";
@@ -12,6 +13,9 @@ import { PRIVACY_UPDATED, type PrivacySection } from "./types";
 // Card #76 C1-C3. The privacy page text (/privacy), French first, for players aged 12 to 17. Every fact comes
 // from docs/privacy and the ADRs; the fact checks below read those files so the page and its sources cannot
 // drift apart silently.
+
+// The identity index reaches src/env.ts through its server modules; these text checks need no secrets.
+vi.mock("@/env", () => ({ env: { NODE_ENV: "test" } }));
 
 const SECTION_IDS = [
   "collect",
@@ -168,6 +172,22 @@ describe("privacy page: facts match docs/privacy (C3)", () => {
     // what remains: backups age out in 14 days
     expect(fr).toContain("14 jours");
     expect(en).toContain("14 days");
+  });
+
+  // Card #1033 C1-C2: self-service deletion asks a signed-in player for their username and a guest for
+  // GUEST_CONFIRMATION, the word the delete form checks; the page names both, in brackets (acronym rule).
+  it("the deletion section gives the confirmation word of each player: username, or GUEST_CONFIRMATION for a guest", () => {
+    const self = (content: readonly PrivacySection[], pattern: RegExp) =>
+      content.find((s) => s.id === "delete")!.paragraphs.find((p) => pattern.test(p))!;
+    const fr = self(privacyFr, /toi-même/);
+    const en = self(privacyEn, /yourself/);
+    expect(fr).toMatch(/compte.*nom d'utilisateur.*invité/);
+    expect(en).toMatch(/account.*username.*guest/);
+    for (const text of [fr, en]) {
+      const word = /invité.*\(([A-Z]+)\)|guest.*\(([A-Z]+)\)/.exec(text);
+      expect(word, text).not.toBeNull();
+      expect(word![1] ?? word![2]).toBe(GUEST_CONFIRMATION);
+    }
   });
 
   it("the person in charge is the one of responsible.md, without an e-mail address", () => {

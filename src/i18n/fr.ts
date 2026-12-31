@@ -243,6 +243,7 @@ export const fr = {
         joinWithCode: "Rejoindre avec un code",
         locker: "Le vestiaire",
         guide: "Taper é ç « »",
+        help: "Aide",
         teachers: "Pour les enseignants",
         profile: "Dossier et statistiques",
         about: "À propos",
@@ -298,7 +299,40 @@ export const fr = {
     tocTag: "SOMMAIRE",
     backToTop: "RETOUR EN HAUT ↑",
     step: "ÉTAPE {n}",
-    links: { welcome: "OUVRIR L'ACCUEIL →", reset: "PAGE DE RÉINITIALISATION →" },
+    links: {
+      welcome: "OUVRIR L'ACCUEIL →",
+      reset: "PAGE DE RÉINITIALISATION →",
+      recover: "PAGE DE RÉCUPÉRATION →",
+      signUp: "OUVRIR UN DOSSIER →",
+      privacy: "CE QU'ON GARDE AU DOSSIER →",
+    },
+    back: "← TOUS LES DOSSIERS D'AIDE",
+    faq: {
+      title: "AIDE",
+      kicker: "MINISTÈRE DE LA DACTYLO · GUICHET D'AIDE",
+      heading: "GUICHET D'AIDE",
+      intro:
+        "Choisis un dossier d'aide, ou lis les questions que le ministère entend le plus. Chaque réponse est courte et dit ce que le site fait aujourd'hui.",
+      rows: [
+        ["FORMULAIRE", "H-0"],
+        ["POUR", "TOUS LES DACTYLOS"],
+        ["À LIRE D'ABORD", "LES QUESTIONS"],
+      ],
+      files: "DOSSIERS D'AIDE",
+      questions: "QUESTIONS",
+      question: "Q.{n}",
+      open: "OUVRIR LE DOSSIER →",
+    },
+    fileNames: {
+      teachers: {
+        name: "POUR LES ENSEIGNANTS",
+        line: "Comment tenir une course de dactylo pour ta classe.",
+      },
+      firstRace: {
+        name: "TA PREMIÈRE COURSE",
+        line: "Comment un élève trouve son bureau et tape sa première course.",
+      },
+    },
     teachers: {
       title: "POUR LES ENSEIGNANTS",
       kicker: "MINISTÈRE DE LA DACTYLO · DOSSIER DE L'HÔTE",

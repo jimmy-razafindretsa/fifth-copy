@@ -13,15 +13,18 @@ type ShippedLinks = {
   landing: string;
   /** The landing's open-rooms docket (OPEN ROOMS on the Home menu, #943 C5). */
   rooms: string;
+  /** The help front page: the help files' index and the FAQ (#1034); `HELP` in the footer's LEARN column. */
+  help: string;
 };
 
 /**
  * Footer and personnel-file links the bible lists (14.1 items 5, 10) whose page is post-v1 (owner
  * decision 2026-11-10, #875): the locker, the teachers' page, about, terms and contact. A link appears
  * when its route ships: add its path here once its `page.tsx` exists and it comes back (links.test.ts
- * walks src/app); the catalog keys stay. Privacy shipped with #76, the Personnel file with #932.
+ * walks src/app); the catalog keys stay. Privacy shipped with #76, the Personnel file with #932. `firstRace`
+ * is the student first-race help file (#1036, `/help/first-race`): the `/help` index lists it once set.
  */
-export type HeldBackLink = "locker" | "teachers" | "about" | "terms" | "contact";
+export type HeldBackLink = "locker" | "teachers" | "firstRace" | "about" | "terms" | "contact";
 
 /**
  * Where the landing's links go. The guide link is the special-characters guide, `/guide` (#999 C28, bible
@@ -39,6 +42,7 @@ export const LINKS: ShippedLinks & Partial<Record<HeldBackLink, string>> = {
   profile: "/profile",
   landing: "/welcome",
   rooms: "/welcome#rooms",
+  help: "/help",
   // the locker shipped with #943 (bible 14.2): `OPEN THE LOCKER →` is back on the landing (#875)
   locker: "/locker",
   // the teacher quick-start shipped with #395: `For teachers` is back in the footer's LEARN column

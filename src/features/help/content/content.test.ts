@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_BOTS, MIN_TYPISTS_TO_START } from "@fifth-copy/protocol";
+import { BOT_LEVEL_WPM, MAX_BOTS, MIN_TYPISTS_TO_START } from "@fifth-copy/protocol";
+import { LINKS } from "@/features/landing";
+import { PHONE_MAX_WIDTH_PX } from "@/lib/phone";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
 import { allText, LEGALESE, sentences, words } from "@/lib/plain-language";
-import { teachersHelpFor } from "./index";
+import { faqEn } from "./faq.en";
+import { faqFr } from "./faq.fr";
+import { HELP_FILES, shippedHelpFiles } from "./files";
+import { faqHelpFor, teachersHelpFor } from "./index";
 import { HELP_NUMBERS } from "./numbers";
 import { plainHelpText, resolveHelpText, TOKEN } from "./resolve";
 import { teachersEn } from "./teachers.en";
@@ -93,7 +98,7 @@ describe("teacher help: the one-minute path (C2)", () => {
       // opens the site and creates the room first, presses START last
       expect(steps[0]).toContain("{label:landing.actions.createPrivateRace}");
       expect(steps.at(-1)).toContain("{label:lobby.start.button}");
-      expect(first.link).toBe("welcome");
+      expect(first.links).toEqual(["welcome"]);
       // the intro says the rest can be skipped
       expect(first.paragraphs.join(" ")).toMatch(t === fr ? /sauter/ : /skip/);
     },
@@ -118,7 +123,7 @@ describe("teacher help: fr and en parity (C3)", () => {
       expect(f.paragraphs.length, f.id).toBe(e.paragraphs.length);
       expect(f.steps?.length ?? 0, f.id).toBe(e.steps?.length ?? 0);
       expect(f.list?.length ?? 0, f.id).toBe(e.list?.length ?? 0);
-      expect(f.link, f.id).toBe(e.link);
+      expect(f.links, f.id).toEqual(e.links);
     });
   });
 
@@ -327,7 +332,7 @@ describe("teacher help: shipped behaviour (C6)", () => {
       expect(labelsOf(doc, "reset")).toEqual(
         expect.arrayContaining(["lobby.reset.name", "lobby.reset.issue", "lobby.reset.student"]),
       );
-      expect(doc.find((s) => s.id === "reset")!.link).toBe("reset");
+      expect(doc.find((s) => s.id === "reset")!.links).toEqual(["reset"]);
     }
     const text = rendered(teachersEn, "reset", en);
     expect(text).toMatch(
@@ -373,6 +378,282 @@ describe.each(docs)("teacher help: voice and plain language (%s, C7)", (locale, 
     } else {
       expect(text).toMatch(/\byou\b/i);
     }
+  });
+
+  it("uses no legalese and no stray whitespace", () => {
+    for (const text of allText(plain)) {
+      for (const pattern of LEGALESE) expect(text, String(pattern)).not.toMatch(pattern);
+      expect(text).toBe(text.trim());
+      expect(text).not.toMatch(/ {2}/);
+    }
+  });
+});
+
+// Card #1034 C2-C6: the help front page, `/help`: the index of the help files and the FAQ. The same
+// helpers as the teacher page: labels are catalog references, numbers the code's constants.
+
+const FAQ_IDS = [
+  "no-forgot-password",
+  "recovery-code",
+  "under-13",
+  "guest-merge",
+  "phones",
+  "bots",
+];
+const faqs = [
+  ["fr", faqFr, fr],
+  ["en", faqEn, en],
+] as const;
+/** Words that talk down to the reader (bible 2: never mocking), matched as whole words. */
+const MOCKING = {
+  en: /\b(obviously|simply|just)\b/i,
+  fr: /\b(évidemment|simplement|il suffit)\b/i,
+} as const;
+
+describe("help index (#1034 C2)", () => {
+  it("lists the teacher quick-start, linked to /help/teachers", () => {
+    expect(HELP_FILES).toEqual(["teachers", "firstRace"]);
+    expect(shippedHelpFiles()).toContainEqual({ key: "teachers", href: "/help/teachers" });
+    expect(shippedHelpFiles()[0]).toEqual({ key: "teachers", href: LINKS.teachers });
+  });
+
+  it("lists a help file only once its link is set: the first-race page waits for #1036", () => {
+    // LINKS holds only served paths (links.test.ts walks src/app), so an unset key is an unserved page
+    expect(LINKS.firstRace).toBeUndefined();
+    expect(shippedHelpFiles().map((f) => f.key)).toEqual(["teachers"]);
+    expect(shippedHelpFiles({ teachers: "/help/teachers", firstRace: "/help/first-race" })).toEqual(
+      [
+        { key: "teachers", href: "/help/teachers" },
+        { key: "firstRace", href: "/help/first-race" },
+      ],
+    );
+    expect(shippedHelpFiles({})).toEqual([]);
+  });
+
+  it.each(faqs)("%s: every help file has a name and a line in the catalog", (_, __, t) => {
+    for (const key of HELP_FILES) {
+      expect(t.help.fileNames[key].name.length).toBeGreaterThan(0);
+      expect(t.help.fileNames[key].line.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("help FAQ: fr and en parity (#1034 C3)", () => {
+  it("both languages export the question ids in the contract's order", () => {
+    expect(faqFr.map((s) => s.id)).toEqual(FAQ_IDS);
+    expect(faqEn.map((s) => s.id)).toEqual(FAQ_IDS);
+  });
+
+  it("each question has the same paragraphs, list items and links in both languages", () => {
+    faqFr.forEach((f, i) => {
+      const e = faqEn[i]!;
+      expect(f.paragraphs.length, f.id).toBe(e.paragraphs.length);
+      expect(f.list?.length ?? 0, f.id).toBe(e.list?.length ?? 0);
+      expect(f.steps, f.id).toBeUndefined();
+      expect(e.steps, f.id).toBeUndefined();
+      expect(f.links, f.id).toEqual(e.links);
+    });
+  });
+
+  it("each paragraph and item quotes the same labels and numbers in both languages", () => {
+    const tokens = (t: string) => [...t.matchAll(TOKEN)].map((m) => m[0]).sort();
+    faqFr.forEach((f, i) => {
+      const e = faqEn[i]!;
+      rawOf(f).forEach((text, j) =>
+        expect(tokens(text), `${f.id} ${j}`).toEqual(tokens(rawOf(e)[j]!)),
+      );
+    });
+  });
+
+  it("selects the text of the viewer's language", () => {
+    expect(faqHelpFor("fr")).toBe(faqFr);
+    expect(faqHelpFor("en")).toBe(faqEn);
+  });
+});
+
+describe("help FAQ: labels and numbers from the code (#1034 C4)", () => {
+  it.each(faqs)("%s: every label resolves in the catalog of the same language", (_, doc, t) => {
+    for (const text of doc.flatMap(rawOf)) {
+      for (const part of resolveHelpText(text, t, HELP_NUMBERS)) {
+        if (part.kind === "label") {
+          expect(part.value.length, part.key).toBeGreaterThan(0);
+          expect(part.value, part.key).toBe(part.value.toLocaleUpperCase(_));
+        }
+      }
+    }
+  });
+
+  it.each(faqs)("%s: the raw text holds no digit and retypes no quoted label", (_, doc, t) => {
+    const quoted = [
+      t.auth.recovery.reveal.warning.title,
+      t.auth.signUp.submit,
+      t.auth.guest.cta,
+      t.auth.merge.stamp,
+      t.lobby.phonesWatch,
+      t.landing.watch.label,
+      t.landing.entries.practise,
+      t.lobby.settings.botLevel.recruit,
+      t.lobby.settings.botLevel.major,
+    ];
+    for (const text of doc.flatMap(rawOf)) {
+      expect(text, text).not.toMatch(/\d/);
+      const bare = text.replace(TOKEN, "");
+      for (const label of quoted) expect(bare, label).not.toContain(label);
+    }
+  });
+
+  it("the number table reads the constants the answers quote", () => {
+    const generate = source("src/features/identity/recovery/generate.ts");
+    expect(HELP_NUMBERS.recoveryWords).toBe(
+      Number(/export const RECOVERY_CODE_WORDS = (\d+);/.exec(generate)?.[1]),
+    );
+    expect(HELP_NUMBERS.phoneMaxWidth).toBe(PHONE_MAX_WIDTH_PX);
+    // recruit and major are the slowest and the fastest levels
+    expect(HELP_NUMBERS.botSlowestWpm).toBe(Math.min(...Object.values(BOT_LEVEL_WPM)));
+    expect(HELP_NUMBERS.botFastestWpm).toBe(Math.max(...Object.values(BOT_LEVEL_WPM)));
+    expect(HELP_NUMBERS.maxBots).toBe(MAX_BOTS);
+    // the auth screen's age line states the same age in both languages
+    for (const t of [en, fr]) {
+      expect(t.auth.providers.age).toContain(`${HELP_NUMBERS.oauthMinAge} `);
+    }
+    // the recovery screens state the same word count
+    expect(en.auth.recovery.reveal.lede).toContain(`${HELP_NUMBERS.recoveryWords} words`);
+    expect(en.auth.recovery.fields.codeHint).toMatch(/in any order/);
+  });
+});
+
+describe("help FAQ: shipped behaviour (#1034 C4, C5)", () => {
+  it("C5 no-forgot-password: both ways back, the file lost without them, no email promised", () => {
+    for (const doc of [faqFr, faqEn]) {
+      expect(doc.find((s) => s.id === "no-forgot-password")!.links).toEqual(["recover", "reset"]);
+    }
+    const text = rendered(faqEn, "no-forgot-password", en);
+    expect(text).toMatch(/never asks for your email/);
+    expect(text).toMatch(/recovery code opens it on the recovery page/);
+    expect(text).toMatch(/teacher can also give you a reset code.*reset page/);
+    expect(text).toMatch(/your file is lost/);
+    expect(text).not.toMatch(/(send|sends|sent|receive) (you )?an? (email|link)/i);
+    const fr_ = rendered(faqFr, "no-forgot-password", fr);
+    expect(fr_).toMatch(/ne te demande jamais ton courriel/);
+    expect(fr_).toMatch(/code de récupération l'ouvre sur la page de récupération/);
+    expect(fr_).toMatch(/enseignant peut aussi te donner un code de réinitialisation/);
+    expect(fr_).toMatch(/ton dossier est perdu/);
+    // the two pages exist and are where the links go
+    expect(source("src/app/(auth)/recover/page.tsx").length).toBeGreaterThan(0);
+    expect(source("src/app/(auth)/reset/page.tsx").length).toBeGreaterThan(0);
+  });
+
+  it("recovery-code: the word count, shown once, any order, a new code after a recovery", () => {
+    const text = rendered(faqEn, "recovery-code", en);
+    expect(text).toContain(`${HELP_NUMBERS.recoveryWords} words, once`);
+    expect(text).toMatch(/in any order/);
+    expect(text).toMatch(/old code stops working and the site shows you a new one/);
+    expect(text).toContain(en.auth.recovery.reveal.warning.title);
+    expect(rendered(faqFr, "recovery-code", fr)).toContain(`${HELP_NUMBERS.recoveryWords} mots`);
+    // the shipped rules: shown once, sorted before hashing, a new code issued by the redeem
+    expect(en.auth.recovery.reveal.tag).toBe("SHOWN ONCE");
+    expect(source("src/features/identity/recovery/generate.ts")).toMatch(
+      /words\.sort\(\)\.join\(" "\)/,
+    );
+    expect(source("src/features/identity/actions/redeem-recovery-code.ts")).toMatch(
+      /return issueRecoveryCode\(target\.id, tx\)/,
+    );
+  });
+
+  it("under-13: OAuth is for the age on the auth screen; a username or a guest otherwise", () => {
+    const text = rendered(faqEn, "under-13", en);
+    expect(text).toContain(`ages ${HELP_NUMBERS.oauthMinAge} and up`);
+    expect(text).toContain(en.auth.signUp.submit);
+    expect(text).toContain(en.auth.guest.cta);
+    expect(rendered(faqFr, "under-13", fr)).toContain(`${HELP_NUMBERS.oauthMinAge} ans et plus`);
+    for (const doc of [faqFr, faqEn]) {
+      expect(labelsOf(doc, "under-13")).toEqual(["auth.signUp.submit", "auth.guest.cta"]);
+      expect(doc.find((s) => s.id === "under-13")!.links).toEqual(["signUp"]);
+    }
+  });
+
+  it("guest-merge: races and stats carried into the new file on this browser, then the stamp", () => {
+    const text = rendered(faqEn, "guest-merge", en);
+    expect(text).toMatch(/races and your stats stay with this browser/);
+    expect(text).toMatch(/open a file or sign in on the same browser, they move into your file/);
+    expect(text).toContain(en.auth.merge.stamp);
+    expect(rendered(faqFr, "guest-merge", fr)).toMatch(/elles passent dans ton dossier/);
+    // privacy is linked, never restated
+    for (const doc of [faqFr, faqEn]) {
+      expect(doc.find((s) => s.id === "guest-merge")!.links).toEqual(["privacy"]);
+    }
+    // sign-up, sign-in and OAuth all merge the guest of the request's cookie (#36, #49)
+    expect(source("src/features/identity/merge/flash.ts")).toMatch(
+      /sign-up and sign-in #36, OAuth #49/,
+    );
+    expect(source("src/server/auth/oauth-signin.ts")).toMatch(/mergeGuest\(user\.id\)/);
+  });
+
+  it("phones: the phone rule's width, the spectator view, and a phone host keeps the controls", () => {
+    const text = rendered(faqEn, "phones", en);
+    expect(text).toContain(`${PHONE_MAX_WIDTH_PX} pixels wide or less gets the spectator view`);
+    expect(text).toContain(en.lobby.phonesWatch);
+    expect(text).toContain(en.landing.watch.label);
+    expect(text).toMatch(/host on a phone keeps the room's controls/);
+    expect(rendered(faqFr, "phones", fr)).toMatch(/cellulaire/);
+    expect(source("src/features/lobby/components/lobby-live.tsx")).toMatch(
+      /const watcher = phone\.current && !host;/,
+    );
+  });
+
+  it("bots: the BOT tag, the level speeds, quick races and practice, the room limit, never host", () => {
+    const text = rendered(faqEn, "bots", en);
+    expect(text).toContain(en.lobby.bot);
+    expect(text).toContain(
+      `${en.lobby.settings.botLevel.recruit} at ${BOT_LEVEL_WPM.recruit} words`,
+    );
+    expect(text).toContain(`${en.lobby.settings.botLevel.major} at ${BOT_LEVEL_WPM.major} words`);
+    expect(text).toContain(en.landing.entries.practise);
+    expect(text).toContain(`up to ${MAX_BOTS} a room`);
+    expect(text).toMatch(/A bot never becomes the host/);
+    expect(text).toMatch(/bots take the empty seats/);
+    expect(en.landing.quick.note).toMatch(/Bots take the empty seats/);
+    expect(rendered(faqFr, "bots", fr)).toMatch(/Un bot ne devient jamais l'hôte/);
+    // the race server's host hand-over skips bots (#137)
+    expect(source("services/race-server/src/rooms/registry.ts")).toMatch(/never a bot/);
+  });
+});
+
+describe.each(faqs)("help FAQ: voice and plain language (%s, #1034 C6)", (locale, doc, t) => {
+  const plain = plainDoc(doc, t);
+  const units = plain.flatMap((s) => [...s.paragraphs, ...s.list].flatMap(sentences));
+
+  it(`averages at most ${MAX_AVERAGE_WORDS_PER_SENTENCE} words a sentence, none over ${MAX_WORDS_PER_SENTENCE}`, () => {
+    const average = units.reduce((n, s) => n + words(s).length, 0) / units.length;
+    expect(average).toBeLessThanOrEqual(MAX_AVERAGE_WORDS_PER_SENTENCE);
+    for (const s of units) expect(words(s).length, s).toBeLessThanOrEqual(MAX_WORDS_PER_SENTENCE);
+  });
+
+  it(`keeps paragraphs to ${MAX_SENTENCES_PER_PARAGRAPH} sentences`, () => {
+    for (const s of plain) {
+      for (const p of s.paragraphs) {
+        expect(sentences(p).length, p).toBeLessThanOrEqual(MAX_SENTENCES_PER_PARAGRAPH);
+      }
+    }
+  });
+
+  it("speaks as tu / you, never vous, and says courriel, never email, in French", () => {
+    const text = allText(plain).join("\n");
+    if (locale === "fr") {
+      expect(text).toMatch(/\btu\b/);
+      expect(text).not.toMatch(/\bvous\b|\bvotre\b|\bvos\b/i);
+      expect(text).toMatch(/courriel/);
+      expect(text).not.toMatch(/e-?mail/i);
+    } else {
+      expect(text).toMatch(/\byou\b/i);
+    }
+  });
+
+  it("never mocks the reader", () => {
+    for (const text of allText(plain)) expect(text, text).not.toMatch(MOCKING[locale]);
+    // the guard catches the words it lists
+    expect("You simply type.").toMatch(MOCKING.en);
+    expect("Il suffit de taper.").toMatch(MOCKING.fr);
   });
 
   it("uses no legalese and no stray whitespace", () => {

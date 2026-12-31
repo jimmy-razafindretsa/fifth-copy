@@ -244,6 +244,7 @@ export const en = {
         joinWithCode: "Join with code",
         locker: "The locker",
         guide: "How to type é ç « »",
+        help: "Help",
         teachers: "For teachers",
         profile: "Personnel file & stats",
         about: "About us",
@@ -302,7 +303,43 @@ export const en = {
     tocTag: "CONTENTS",
     backToTop: "BACK TO THE TOP ↑",
     step: "STEP {n}",
-    links: { welcome: "OPEN THE FRONT DESK →", reset: "THE RESET PAGE →" },
+    links: {
+      welcome: "OPEN THE FRONT DESK →",
+      reset: "THE RESET PAGE →",
+      recover: "THE RECOVERY PAGE →",
+      signUp: "OPEN A FILE →",
+      privacy: "WHAT WE KEEP ON FILE →",
+    },
+    /** The way back to the help front page from a help file (#1034 C7). */
+    back: "← ALL HELP FILES",
+    /** `/help` (#1034): the help files' index, then the FAQ, one question docket per question. */
+    faq: {
+      title: "HELP",
+      kicker: "MINISTRY OF TYPING · HELP DESK",
+      heading: "HELP DESK",
+      intro:
+        "Pick a help file, or read the questions the ministry hears most. Each answer is short and says what the site does today.",
+      rows: [
+        ["FORM", "H-0"],
+        ["FOR", "EVERY TYPIST"],
+        ["READ FIRST", "THE QUESTIONS"],
+      ],
+      files: "HELP FILES",
+      questions: "QUESTIONS",
+      question: "Q.{n}",
+      open: "OPEN THE FILE →",
+    },
+    /** The help files the `/help` index lists, each once its route ships (`content/files.ts`). */
+    fileNames: {
+      teachers: {
+        name: "FOR TEACHERS",
+        line: "How to host a typing race for your class.",
+      },
+      firstRace: {
+        name: "YOUR FIRST RACE",
+        line: "How a student gets to a desk and types a first race.",
+      },
+    },
     teachers: {
       title: "FOR TEACHERS",
       kicker: "MINISTRY OF TYPING · HOST'S FILE",

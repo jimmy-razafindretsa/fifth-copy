@@ -9,8 +9,10 @@ import { fr } from "@/i18n/fr";
 import { allText, LEGALESE, sentences, words } from "@/lib/plain-language";
 import { faqEn } from "./faq.en";
 import { faqFr } from "./faq.fr";
+import { firstRaceEn } from "./first-race.en";
+import { firstRaceFr } from "./first-race.fr";
 import { HELP_FILES, shippedHelpFiles } from "./files";
-import { faqHelpFor, teachersHelpFor } from "./index";
+import { faqHelpFor, firstRaceHelpFor, teachersHelpFor } from "./index";
 import { HELP_NUMBERS } from "./numbers";
 import { plainHelpText, resolveHelpText, TOKEN } from "./resolve";
 import { teachersEn } from "./teachers.en";
@@ -98,7 +100,8 @@ describe("teacher help: the one-minute path (C2)", () => {
       // opens the site and creates the room first, presses START last
       expect(steps[0]).toContain("{label:landing.actions.createPrivateRace}");
       expect(steps.at(-1)).toContain("{label:lobby.start.button}");
-      expect(first.links).toEqual(["welcome"]);
+      // the front desk, and the student first-race page to put on the big screen (#1036 C6)
+      expect(first.links).toEqual(["welcome", "firstRace"]);
       // the intro says the rest can be skipped
       expect(first.paragraphs.join(" ")).toMatch(t === fr ? /sauter/ : /skip/);
     },
@@ -417,10 +420,13 @@ describe("help index (#1034 C2)", () => {
     expect(shippedHelpFiles()[0]).toEqual({ key: "teachers", href: LINKS.teachers });
   });
 
-  it("lists a help file only once its link is set: the first-race page waits for #1036", () => {
+  it("lists a help file only once its link is set: the first-race page since #1036", () => {
     // LINKS holds only served paths (links.test.ts walks src/app), so an unset key is an unserved page
-    expect(LINKS.firstRace).toBeUndefined();
-    expect(shippedHelpFiles().map((f) => f.key)).toEqual(["teachers"]);
+    expect(LINKS.firstRace).toBe("/help/first-race");
+    expect(shippedHelpFiles().map((f) => f.key)).toEqual(["teachers", "firstRace"]);
+    expect(shippedHelpFiles({ teachers: "/help/teachers" }).map((f) => f.key)).toEqual([
+      "teachers",
+    ]);
     expect(shippedHelpFiles({ teachers: "/help/teachers", firstRace: "/help/first-race" })).toEqual(
       [
         { key: "teachers", href: "/help/teachers" },
@@ -664,3 +670,272 @@ describe.each(faqs)("help FAQ: voice and plain language (%s, #1034 C6)", (locale
     }
   });
 });
+
+// Card #1036 C2-C5: the student's first race, `/help/first-race`, projected in class for typists aged
+// 12-17. The same helpers: labels are catalog references, numbers the code's constants.
+
+const FIRST_RACE_IDS = ["join", "countdown", "results", "phones"];
+const FIRST_RACE_MAX_WORDS = 220;
+const FIRST_RACE_MAX_STEPS = 4;
+const FIRST_RACE_MAX_SENTENCES = 3;
+const FIRST_RACE_MAX_AVERAGE_WORDS = 14;
+const FIRST_RACE_MAX_WORDS_PER_SENTENCE = 22;
+const firstRaces = [
+  ["fr", firstRaceFr, fr],
+  ["en", firstRaceEn, en],
+] as const;
+/** Period set dressing (bible 2): never in copy for students. */
+const SET_DRESSING = {
+  en: /\b(smok\w*|vodka|cigarettes?|papirosa|ashtrays?)\b/i,
+  fr: /\b(fum\w*|vodka|cigarettes?|papirosa|cendriers?)\b/i,
+} as const;
+
+describe("first-race help: short (#1036 C2)", () => {
+  it.each(firstRaces)(
+    `%s: at most ${FIRST_RACE_MAX_WORDS} words on the whole page`,
+    (_, doc, t) => {
+      const head = t.help.firstRace;
+      const text = [head.heading, head.intro, ...allText(plainDoc(doc, t))].join(" ");
+      expect(words(text).length).toBeLessThanOrEqual(FIRST_RACE_MAX_WORDS);
+    },
+  );
+
+  it.each(firstRaces)(
+    `%s: each section has at most ${FIRST_RACE_MAX_STEPS} steps or ${FIRST_RACE_MAX_SENTENCES} sentences`,
+    (_, doc, t) => {
+      for (const s of doc) {
+        const steps = s.steps ?? [];
+        const prose = [...s.paragraphs, ...(s.list ?? [])].flatMap((p) =>
+          sentences(plainHelpText(p, t, HELP_NUMBERS)),
+        );
+        if (steps.length > 0) {
+          expect(steps.length, s.id).toBeLessThanOrEqual(FIRST_RACE_MAX_STEPS);
+          expect(prose, s.id).toEqual([]);
+        } else {
+          expect(prose.length, s.id).toBeGreaterThan(0);
+          expect(prose.length, s.id).toBeLessThanOrEqual(FIRST_RACE_MAX_SENTENCES);
+        }
+      }
+    },
+  );
+});
+
+describe("first-race help: fr and en parity (#1036 C3)", () => {
+  it("both languages export the section ids in the contract's order", () => {
+    expect(firstRaceFr.map((s) => s.id)).toEqual(FIRST_RACE_IDS);
+    expect(firstRaceEn.map((s) => s.id)).toEqual(FIRST_RACE_IDS);
+  });
+
+  it("each section has the same steps, paragraphs, list items and links in both languages", () => {
+    firstRaceFr.forEach((f, i) => {
+      const e = firstRaceEn[i]!;
+      expect(f.paragraphs.length, f.id).toBe(e.paragraphs.length);
+      expect(f.steps?.length ?? 0, f.id).toBe(e.steps?.length ?? 0);
+      expect(f.list?.length ?? 0, f.id).toBe(e.list?.length ?? 0);
+      expect(f.links, f.id).toEqual(e.links);
+    });
+  });
+
+  it("each paragraph and step quotes the same labels and numbers in both languages", () => {
+    const tokens = (t: string) => [...t.matchAll(TOKEN)].map((m) => m[0]).sort();
+    firstRaceFr.forEach((f, i) => {
+      const e = firstRaceEn[i]!;
+      rawOf(f).forEach((text, j) =>
+        expect(tokens(text), `${f.id} ${j}`).toEqual(tokens(rawOf(e)[j]!)),
+      );
+    });
+  });
+
+  it("selects the text of the viewer's language", () => {
+    expect(firstRaceHelpFor("fr")).toBe(firstRaceFr);
+    expect(firstRaceHelpFor("en")).toBe(firstRaceEn);
+  });
+});
+
+describe("first-race help: labels from the catalog (#1036 C4)", () => {
+  it.each(firstRaces)(
+    "%s: every label resolves in the catalog of the same language",
+    (_, doc, t) => {
+      for (const text of doc.flatMap(rawOf)) {
+        for (const part of resolveHelpText(text, t, HELP_NUMBERS)) {
+          if (part.kind === "label") {
+            expect(part.value.length, part.key).toBeGreaterThan(0);
+            expect(part.value, part.key).toBe(part.value.toLocaleUpperCase(_));
+          }
+        }
+      }
+    },
+  );
+
+  it("an unknown label fails instead of printing a token", () => {
+    expect(() => resolveHelpText("Press {label:race.countdown.nope}.", en, HELP_NUMBERS)).toThrow(
+      /no catalog label/,
+    );
+  });
+
+  it.each(firstRaces)(
+    "%s: the raw text holds no digit and retypes no quoted label",
+    (_, doc, t) => {
+      const quoted = [
+        t.landing.actions.joinWithCode,
+        t.landing.actions.codePlaceholder,
+        t.landing.actions.join,
+        t.lobby.waitingForHost,
+        t.lobby.start.button,
+        t.race.countdown.go,
+        t.results.podium.wpm,
+        t.results.podium.accuracy,
+        t.results.personal.tip.tag,
+        t.lobby.phonesWatch,
+      ];
+      for (const text of doc.flatMap(rawOf)) {
+        expect(text, text).not.toMatch(/\d/);
+        const bare = text.replace(TOKEN, "");
+        for (const label of quoted) expect(bare, label).not.toContain(label);
+      }
+    },
+  );
+});
+
+describe("first-race help: the facts, pinned to the code (#1036 C4)", () => {
+  it("joining needs only the room code and no account", () => {
+    for (const doc of [firstRaceFr, firstRaceEn]) {
+      expect(labelsOf(doc, "join")).toEqual(
+        expect.arrayContaining([
+          "landing.actions.joinWithCode",
+          "landing.actions.codePlaceholder",
+          "landing.actions.join",
+        ]),
+      );
+    }
+    const text = rendered(firstRaceEn, "join", en);
+    expect(text).toContain(`room code from the board under ${en.landing.actions.joinWithCode}`);
+    expect(text).toMatch(/You need no account and no email\. Without one, you race as a guest/);
+    expect(rendered(firstRaceFr, "join", fr)).toMatch(
+      /ni d'un compte ni d'un courriel\. Sans compte, tu cours en invité/,
+    );
+    // the code is the secret: the lookup creates no guest, the first token mint makes one
+    expect(source("src/features/lobby/actions/join-by-code.ts")).toMatch(
+      /Read-only: creates no guest/,
+    );
+    const mint = source("src/features/lobby/actions/mint-race-token.ts");
+    expect(mint).toMatch(/the code is the secret: anyone holding it may join/);
+    expect(mint).toMatch(/ensureGuest/);
+    expect(en.auth.guest.body).toMatch(/^Race right away/);
+  });
+
+  it("typing counts only after GO", () => {
+    for (const doc of [firstRaceFr, firstRaceEn]) {
+      expect(labelsOf(doc, "countdown")).toEqual([
+        "lobby.start.button",
+        "race.countdown.go",
+        "race.countdown.go",
+      ]);
+    }
+    expect(rendered(firstRaceEn, "countdown", en)).toContain(
+      `Keys you press before ${en.race.countdown.go} do not count.`,
+    );
+    expect(rendered(firstRaceFr, "countdown", fr)).toContain(
+      `Les touches tapées avant ${fr.race.countdown.go} ne comptent pas.`,
+    );
+    // the race server refuses every key until the race runs; the seat shows GO with the running phase
+    expect(source("services/race-server/src/rooms/ingest.ts")).toMatch(
+      /if \(runtime\.phase !== "running" \|\| runtime\.ending\) \{\s*return \{ rejected: "not-running"/,
+    );
+    expect(source("src/features/race/components/countdown.tsx")).toMatch(
+      /`go` waits for `running`/,
+    );
+  });
+
+  it("the results show place, WPM, accuracy and one thing to improve", () => {
+    for (const doc of [firstRaceFr, firstRaceEn]) {
+      expect(labelsOf(doc, "results")).toEqual(
+        expect.arrayContaining([
+          "results.podium.wpm",
+          "results.podium.accuracy",
+          "results.personal.tip.tag",
+        ]),
+      );
+    }
+    const text = rendered(firstRaceEn, "results", en);
+    expect(text).toContain(
+      `shows your place, your ${en.results.podium.wpm} and your ${en.results.podium.accuracy}`,
+    );
+    expect(text).toMatch(/words per minute/);
+    expect(text).toContain(`Under ${en.results.personal.tip.tag}, you get one thing to work on`);
+    expect(rendered(firstRaceFr, "results", fr)).toMatch(/ta place.*une chose à travailler/);
+    // the Dawn report's personal card: place, WPM, accuracy; then one tip under its tag
+    const card = source("src/features/results/components/personal-card.tsx");
+    for (const field of ["place", "wpm", "accuracy"])
+      expect(card).toContain(`data-field="${field}"`);
+    const coaching = source("src/features/results/components/coaching.tsx");
+    expect(coaching).toContain("{labels.tip.tag}");
+    expect(coaching).toContain('data-field="tip"');
+  });
+
+  it("a phone watches and never types", () => {
+    for (const doc of [firstRaceFr, firstRaceEn]) {
+      expect(labelsOf(doc, "phones")).toEqual(["lobby.phonesWatch"]);
+    }
+    expect(rendered(firstRaceEn, "phones", en)).toMatch(
+      /On a phone, you follow the race and the standings, but you never type\./,
+    );
+    expect(rendered(firstRaceFr, "phones", fr)).toMatch(/Sur un cellulaire.*tu ne tapes jamais\./);
+    expect(rendered(firstRaceEn, "phones", en)).toContain(en.lobby.phonesWatch);
+    // the phone rule: a phone never keeps a desk on the race page
+    expect(source("src/app/race/[raceId]/page.tsx")).toMatch(
+      /a phone \(480px and under\) never keeps a desk/,
+    );
+    expect(PHONE_MAX_WIDTH_PX).toBe(480);
+  });
+});
+
+describe.each(firstRaces)(
+  "first-race help: voice for ages 12-17 (%s, #1036 C5)",
+  (locale, doc, t) => {
+    const plain = plainDoc(doc, t);
+    const units = plain.flatMap((s) => [...s.paragraphs, ...s.list].flatMap(sentences));
+
+    it(`averages at most ${FIRST_RACE_MAX_AVERAGE_WORDS} words a sentence, none over ${FIRST_RACE_MAX_WORDS_PER_SENTENCE}`, () => {
+      const average = units.reduce((n, s) => n + words(s).length, 0) / units.length;
+      expect(average).toBeLessThanOrEqual(FIRST_RACE_MAX_AVERAGE_WORDS);
+      for (const s of units) {
+        expect(words(s).length, s).toBeLessThanOrEqual(FIRST_RACE_MAX_WORDS_PER_SENTENCE);
+      }
+    });
+
+    it("speaks as tu / you, never vous, and says courriel and cellulaire in French", () => {
+      const text = allText(plain).join("\n");
+      if (locale === "fr") {
+        expect(text).toMatch(/\btu\b/);
+        expect(text).not.toMatch(/\bvous\b|\bvotre\b|\bvos\b/i);
+        expect(text).toMatch(/courriel/);
+        expect(text).toMatch(/cellulaire/);
+        expect(text).not.toMatch(/e-?mail|téléphone intelligent|portable/i);
+      } else {
+        expect(text).toMatch(/\byou\b/i);
+      }
+    });
+
+    it("never mocks the reader", () => {
+      for (const text of allText(plain)) expect(text, text).not.toMatch(MOCKING[locale]);
+    });
+
+    it("never mentions the period set dressing", () => {
+      const head = t.help.firstRace;
+      for (const text of [head.heading, head.intro, ...allText(plain)]) {
+        expect(text, text).not.toMatch(SET_DRESSING[locale]);
+      }
+      expect("A glass of vodka.").toMatch(SET_DRESSING.en);
+      expect("La fumée monte.").toMatch(SET_DRESSING.fr);
+    });
+
+    it("uses no legalese and no stray whitespace", () => {
+      for (const text of allText(plain)) {
+        for (const pattern of LEGALESE) expect(text, String(pattern)).not.toMatch(pattern);
+        expect(text).toBe(text.trim());
+        expect(text).not.toMatch(/ {2}/);
+      }
+    });
+  },
+);

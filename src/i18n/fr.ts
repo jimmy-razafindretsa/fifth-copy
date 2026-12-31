@@ -305,6 +305,7 @@ export const fr = {
       recover: "PAGE DE RÉCUPÉRATION →",
       signUp: "OUVRIR UN DOSSIER →",
       privacy: "CE QU'ON GARDE AU DOSSIER →",
+      firstRace: "POUR LES ÉLÈVES : LA PREMIÈRE COURSE →",
     },
     back: "← TOUS LES DOSSIERS D'AIDE",
     faq: {
@@ -343,6 +344,17 @@ export const fr = {
         ["FORMULAIRE", "H-1"],
         ["POUR", "L'HÔTE"],
         ["À LIRE D'ABORD", "LA PREMIÈRE SECTION"],
+      ],
+    },
+    firstRace: {
+      title: "TA PREMIÈRE COURSE",
+      kicker: "MINISTÈRE DE LA DACTYLO · DOSSIER DU DACTYLO",
+      heading: "TA PREMIÈRE COURSE",
+      intro: "Lis ceci avant ta première course. Ça prend une minute.",
+      rows: [
+        ["FORMULAIRE", "H-2"],
+        ["POUR", "LE DACTYLO"],
+        ["À LIRE D'ABORD", "TOUTE LA PAGE"],
       ],
     },
   },

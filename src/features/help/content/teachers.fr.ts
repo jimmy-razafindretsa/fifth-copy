@@ -21,7 +21,7 @@ export const teachersFr: HelpDoc = [
       "Vérifie les rangées du {label:lobby.settings.name}, ou garde-les telles quelles. Appuie sur {label:lobby.settings.form.addBot} si tu veux des bots dans la course.",
       "Quand la classe est sur la liste, appuie sur {label:lobby.start.button}. Tant que la salle a moins de {n:minTypists} dactylos, le bouton affiche {label:lobby.start.needTwo}.",
     ],
-    links: ["welcome"],
+    links: ["welcome", "firstRace"],
   },
   {
     id: "projector",

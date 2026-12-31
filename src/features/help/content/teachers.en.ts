@@ -21,7 +21,7 @@ export const teachersEn: HelpDoc = [
       "Check the rows of {label:lobby.settings.name}, or keep them as they are. Press {label:lobby.settings.form.addBot} if you want bots in the race.",
       "When the class is on the roll, press {label:lobby.start.button}. While the room has fewer than {n:minTypists} typists, the button reads {label:lobby.start.needTwo}.",
     ],
-    links: ["welcome"],
+    links: ["welcome", "firstRace"],
   },
   {
     id: "projector",

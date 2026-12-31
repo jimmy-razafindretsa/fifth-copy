@@ -473,6 +473,58 @@
   }
 }
 
+/*
+ * The projected help file (#1036, bible 14.3 "Help pages"): a short page the teacher puts on the class
+ * projector. From 1440px the form file sets its docket beside the title, the contents docket steps aside
+ * (every section is on screen) and the sections sit two by two, so the page fits one 1920x1080 screen.
+ * Below 1440px it is the help page above, unchanged.
+ */
+@media (min-width: 1440px) {
+  .projected .file {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    column-gap: 48px;
+    row-gap: 12px;
+    padding: 32px var(--gutter);
+  }
+
+  .projected .file > * {
+    grid-column: 1;
+  }
+
+  .projected .file > .docket {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: end;
+  }
+
+  .projected .layout {
+    padding: 32px var(--gutter) 48px;
+  }
+
+  .projected .toc,
+  .projected .backToTop {
+    display: none;
+  }
+
+  .projected .sections {
+    flex: 1 1 100%;
+    max-width: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 48px;
+  }
+
+  .projected .section {
+    padding: 24px 0;
+  }
+
+  .projected .section:nth-child(-n + 2) {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+
 /* print: the text only, as it reads on screen (themed grounds kept); the header and contents are navigation */
 @media print {
   .noPrint,

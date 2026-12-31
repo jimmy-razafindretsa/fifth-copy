@@ -12,16 +12,19 @@ export { HELP_LINKS, type HelpHead } from "./parts";
  * newsprint, contents docket, numbered sections) with numbered steps as 7.4 docket rows. Any `HelpDoc`
  * renders here; `head` is the page's catalog chrome and `header` the site header (hidden in print). The
  * form file links back to the help front page, `/help` (#1034 C7). Server Component only: no state, no
- * script.
+ * script. `projected` (#1036) is the short page a teacher puts on the class projector: from 1440px wide the
+ * sections sit in a two-column grid with no contents docket, so the whole page fits one 1920x1080 screen.
  */
 export async function HelpScreen({
   header,
   doc,
   head,
+  projected = false,
 }: {
   header: ReactNode;
   doc: (locale: Locale) => HelpDoc;
   head: (t: Messages) => HelpHead;
+  projected?: boolean;
 }) {
   const locale = await getLocale();
   const t = catalogFor(locale);
@@ -30,7 +33,7 @@ export async function HelpScreen({
   return (
     <>
       <div className={styles.noPrint}>{header}</div>
-      <main className={styles.screen} id="top">
+      <main className={projected ? `${styles.screen} ${styles.projected}` : styles.screen} id="top">
         <FileHead top={head(t)} back={{ href: LINKS.help, label: h.back }} />
         <div className={styles.layout}>
           <nav className={styles.toc} aria-label={h.tocLabel}>

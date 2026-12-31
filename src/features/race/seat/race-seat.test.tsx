@@ -173,7 +173,9 @@ describe("the status slot, phase by phase (#561 C4)", () => {
         />,
       ),
     );
-    expect(frHtml.replace(/<[^>]+>/g, "")).toBe("LA SALLE EST PERDUE · RETOUR À LA SALLE D'ATTENTE");
+    expect(frHtml.replace(/<[^>]+>/g, "")).toBe(
+      "LA SALLE EST PERDUE · RETOUR À LA SALLE D'ATTENTE",
+    );
   });
 
   it("#235 C5 race.presence in both catalogs", () => {

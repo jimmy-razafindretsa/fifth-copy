@@ -13,6 +13,7 @@ export const HELP_LINKS: Record<HelpLinkKey, string> = {
   recover: AUTH_LINKS.recover,
   signUp: AUTH_LINKS.signUp,
   privacy: LINKS.privacy,
+  firstRace: LINKS.firstRace,
 };
 
 /** The head of a help page: catalog chrome (`help.teachers`, `help.faq`), never long-form text. */

@@ -13,7 +13,7 @@
 export type HelpText = string;
 
 /** The section-level links a help page may offer (`components/help-screen.tsx` maps them to hrefs). */
-export type HelpLinkKey = "welcome" | "reset" | "recover" | "signUp" | "privacy";
+export type HelpLinkKey = "welcome" | "reset" | "recover" | "signUp" | "privacy" | "firstRace";
 
 export type HelpSection = {
   /** Stable kebab-case anchor, identical in every language (`/help/teachers#bots`). */

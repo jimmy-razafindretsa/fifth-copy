@@ -165,11 +165,17 @@ describe("the teachers link (#395 C8)", () => {
 });
 
 describe("the help links (#1034 C2, C7)", () => {
-  it("LINKS.help is /help, served; the first-race file stays held back until its page ships", () => {
+  it("LINKS.help is /help, served", () => {
     expect(LINKS.help).toBe("/help");
     expect(served(LINKS.help)).toBe(true);
-    expect(served("/help/first-race")).toBe(false);
-    expect(LINKS.firstRace).toBeUndefined();
+  });
+
+  it("#1036 C6 LINKS.firstRace is /help/first-race, served, so the /help index lists it", () => {
+    expect(LINKS.firstRace).toBe("/help/first-race");
+    expect(served(LINKS.firstRace)).toBe(true);
+    expect(shippedHelpFiles().map((f) => f.href)).toContain("/help/first-race");
+    // the teacher quick-start's first section links it
+    expect(HELP_LINKS.firstRace).toBe("/help/first-race");
   });
 
   it("the /help index lists only served help files", () => {

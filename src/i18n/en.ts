@@ -309,6 +309,7 @@ export const en = {
       recover: "THE RECOVERY PAGE →",
       signUp: "OPEN A FILE →",
       privacy: "WHAT WE KEEP ON FILE →",
+      firstRace: "FOR STUDENTS: THE FIRST RACE →",
     },
     /** The way back to the help front page from a help file (#1034 C7). */
     back: "← ALL HELP FILES",
@@ -350,6 +351,18 @@ export const en = {
         ["FORM", "H-1"],
         ["FOR", "THE HOST"],
         ["READ FIRST", "THE FIRST SECTION"],
+      ],
+    },
+    /** `/help/first-race` (#1036): the student's first race, short enough to project in class. */
+    firstRace: {
+      title: "YOUR FIRST RACE",
+      kicker: "MINISTRY OF TYPING · TYPIST'S FILE",
+      heading: "YOUR FIRST RACE",
+      intro: "Read this before your first race. It takes a minute.",
+      rows: [
+        ["FORM", "H-2"],
+        ["FOR", "THE TYPIST"],
+        ["READ FIRST", "THE WHOLE PAGE"],
       ],
     },
   },
